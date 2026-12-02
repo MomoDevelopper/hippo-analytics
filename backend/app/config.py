@@ -16,8 +16,12 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 480
 
     # Source LONAB / PMU Burkina Faso
-    LONAB_BASE_URL: str = "https://lonab.bf"
-    LONAB_PMU_PATH: str = "/programmes-pmub"
+    LONAB_BASE_URL: str = "https://www.lonab.bf"
+    LONAB_PMU_PATH: str = "/programme-pmub"
+    LONAB_RESULTATS_PATH: str = "/resultats-gains-pmub"
+
+    # Origines CORS supplémentaires (séparées par virgule)
+    CORS_ORIGINS: str = ""
 
     # Synchronisation autonome
     SYNC_INTERVAL_HOURS: int = 6

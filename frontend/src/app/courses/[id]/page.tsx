@@ -92,6 +92,8 @@ export default function DetailCoursePage() {
           >
             {mutation.isPending ? (
               <><Spinner size={16} /> Simulation en cours...</>
+            ) : prediction ? (
+              <><Brain size={16} /> Recalculer la prédiction</>
             ) : (
               <><Brain size={16} /> Lancer la prédiction</>
             )}
@@ -301,20 +303,26 @@ export default function DetailCoursePage() {
                     <tr key={h.rang} className={h.rang === 1 ? "bg-yellow-50" : ""}>
                       <td className="font-bold text-hippo-700 w-12">#{h.rang}</td>
                       <td>
-                        <div className="flex items-center gap-1">
-                          {h.ordre.map((id, i) => (
-                            <span key={id}>
-                              <span className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold ${
-                                i === 0 ? "bg-yellow-100 text-yellow-700" :
-                                i === 1 ? "bg-gray-100 text-gray-600" :
-                                i === 2 ? "bg-orange-100 text-orange-600" :
-                                "bg-blue-50 text-blue-600"
-                              }`}>
-                                {id}
+                        <div className="flex items-center gap-1 flex-wrap">
+                          {h.ordre.map((chevalId, i) => {
+                            const ev = (prediction?.classement ?? []).find(
+                              (e: Evaluation) => e.cheval_id === chevalId
+                            );
+                            const label = ev ? ev.numero : chevalId;
+                            return (
+                              <span key={chevalId} title={ev?.nom_cheval ?? `#${chevalId}`}>
+                                <span className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold ${
+                                  i === 0 ? "bg-yellow-100 text-yellow-700" :
+                                  i === 1 ? "bg-gray-100 text-gray-600" :
+                                  i === 2 ? "bg-orange-100 text-orange-600" :
+                                  "bg-blue-50 text-blue-600"
+                                }`}>
+                                  {label}
+                                </span>
+                                {i < h.ordre.length - 1 && <span className="text-gray-300 mx-0.5">→</span>}
                               </span>
-                              {i < 4 && <span className="text-gray-300 mx-0.5">→</span>}
-                            </span>
-                          ))}
+                            );
+                          })}
                         </div>
                       </td>
                       <td>

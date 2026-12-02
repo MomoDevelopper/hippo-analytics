@@ -34,8 +34,9 @@ def extraire_texte_pdf(chemin_pdf: str) -> str:
             if texte.strip():
                 texte_complet.append(f"[PAGE {numero_page}]\n{texte}")
 
+        nb_pages = len(document)
         document.close()
-        logger.info(f"PDF extrait : {len(document)} page(s) — {chemin_pdf}")
+        logger.info(f"PDF extrait : {nb_pages} page(s) — {chemin_pdf}")
         return "\n".join(texte_complet)
 
     except ImportError:

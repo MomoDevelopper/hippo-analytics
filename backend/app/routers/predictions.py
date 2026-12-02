@@ -6,6 +6,8 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.pronostic import Pronostic
 from app.models.course import Course
+from app.models.partant import Partant
+from app.models.evaluation import Evaluation
 from app.services.prediction import predire_course
 
 router_predictions = APIRouter(prefix="/predictions", tags=["Prédictions"])
@@ -76,12 +78,49 @@ def obtenir_prediction(course_id: int, db: Session = Depends(get_db)):
             status_code=404,
             detail="Aucune prédiction disponible pour cette course. Lancez d'abord POST /predictions/{id}"
         )
+
+    # Reconstruire le classement complet à partir des évaluations et partants
+    partants = db.query(Partant).filter(Partant.course_id == course_id).all()
+    evals = {
+        ev.partant_id: ev
+        for ev in db.query(Evaluation).filter(Evaluation.course_id == course_id).all()
+    }
+    probas = pronostic.probabilites or {}
+
+    classement = []
+    for p in partants:
+        ev = evals.get(p.id)
+        prob_val = (
+            ev.probabilite_victoire
+            if ev and ev.probabilite_victoire is not None
+            else float(probas.get(str(p.cheval_id), 0) or 0)
+        )
+        classement.append({
+            "partant_id": p.id,
+            "cheval_id": p.cheval_id,
+            "numero": p.numero_partant,
+            "nom_cheval": p.cheval.nom if p.cheval else f"Cheval #{p.cheval_id}",
+            "note_globale": ev.note_globale if ev and ev.note_globale is not None else 50.0,
+            "note_forme": ev.note_forme if ev and ev.note_forme is not None else 50.0,
+            "note_distance": ev.note_distance if ev and ev.note_distance is not None else 50.0,
+            "note_jockey": ev.note_jockey if ev and ev.note_jockey is not None else 50.0,
+            "note_entraineur": ev.note_entraineur if ev and ev.note_entraineur is not None else 50.0,
+            "note_regularite": ev.note_regularite if ev and ev.note_regularite is not None else 50.0,
+            "probabilite_victoire": prob_val,
+            "categorie": ev.categorie if ev else None,
+        })
+
+    classement.sort(key=lambda item: item["probabilite_victoire"], reverse=True)
+    for rang, item in enumerate(classement, start=1):
+        item["rang_predit"] = rang
+
     return {
         "course_id": course_id,
         "pronostic_id": pronostic.id,
         "date_generation": pronostic.date_generation.isoformat(),
         "top5_predit": pronostic.top5_predit,
         "probabilites": pronostic.probabilites,
+        "classement": classement,
         "verrouille": pronostic.verrouille,
         "methode": pronostic.methode_utilisee,
     }

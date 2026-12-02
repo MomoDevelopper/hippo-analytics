@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.course import Course
 from app.models.partant import Partant
+from app.models.pronostic import Pronostic
 
 router = APIRouter(prefix="/courses", tags=["Courses"])
 
@@ -32,6 +33,16 @@ def lister_courses(
         query = query.filter(Course.hippodrome.ilike(f"%{hippodrome}%"))
 
     courses = query.order_by(Course.date_course.desc(), Course.numero_course).limit(limit).all()
+    course_ids = [c.id for c in courses]
+    courses_avec_prono = set()
+    if course_ids:
+        courses_avec_prono = {
+            row[0]
+            for row in db.query(Pronostic.course_id)
+            .filter(Pronostic.course_id.in_(course_ids))
+            .distinct()
+            .all()
+        }
 
     return {
         "courses": [
@@ -43,7 +54,9 @@ def lister_courses(
                 "hippodrome": c.hippodrome,
                 "distance": c.distance,
                 "statut": c.statut,
+                "nombre_partants": c.nombre_partants,
                 "partants": c.nombre_partants,
+                "a_prediction": c.id in courses_avec_prono,
             }
             for c in courses
         ],

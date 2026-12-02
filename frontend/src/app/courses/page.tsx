@@ -1,19 +1,21 @@
 "use client";
 /**
- * Page — Liste des courses hippiques
+ * Page — Liste des courses hippiques (synchronisées automatiquement depuis LONAB)
  */
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { CalendarDays, Search, Filter } from "lucide-react";
-import { coursesApi } from "@/lib/api";
+import toast from "react-hot-toast";
+import { CalendarDays, Filter, RefreshCw } from "lucide-react";
+import { coursesApi, syncApi } from "@/lib/api";
 import { BadgeStatut, MessageVide, Skeleton } from "@/components/ui";
 import { formatDate } from "@/lib/utils";
 import type { Course } from "@/types";
 
 export default function CoursesPage() {
-  const [dateFiltre, setDateFiltre] = useState(() => new Date().toISOString().split("T")[0]);
+  const [dateFiltre, setDateFiltre] = useState("");
   const [statutFiltre, setStatutFiltre] = useState("");
+  const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery<{ data: { courses: Course[]; total: number } }>({
     queryKey: ["courses", dateFiltre, statutFiltre],
@@ -21,6 +23,18 @@ export default function CoursesPage() {
       date_course: dateFiltre || undefined,
       statut: statutFiltre || undefined,
     }),
+    refetchInterval: 30_000,
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: () => syncApi.lancer(),
+    onSuccess: () => {
+      toast.success("Synchronisation LONAB lancée !");
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["courses"] });
+      }, 4000);
+    },
+    onError: () => toast.error("Erreur lors de la synchronisation"),
   });
 
   const courses = data?.data?.courses ?? [];
@@ -31,12 +45,17 @@ export default function CoursesPage() {
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Courses</h1>
           <p className="text-gray-500 text-sm mt-1">
-            {data?.data?.total ?? 0} course(s) trouvée(s)
+            {data?.data?.total ?? 0} course(s) synchronisée(s) depuis LONAB
           </p>
         </div>
-        <Link href="/importation" className="btn-primary text-sm">
-          + Importer un programme
-        </Link>
+        <button
+          onClick={() => syncMutation.mutate()}
+          disabled={syncMutation.isPending}
+          className="btn-primary text-sm"
+        >
+          <RefreshCw size={15} className={syncMutation.isPending ? "animate-spin" : ""} />
+          {syncMutation.isPending ? "Synchronisation..." : "Synchroniser LONAB"}
+        </button>
       </div>
 
       {/* Filtres */}
@@ -80,7 +99,7 @@ export default function CoursesPage() {
           </div>
         ) : courses.length === 0 ? (
           <div className="p-6">
-            <MessageVide texte="Aucune course pour cette date. Importez un programme PMU'B." />
+            <MessageVide texte="Aucune course trouvée pour ces filtres. Cliquez sur « Synchroniser LONAB » pour récupérer les dernières courses." />
           </div>
         ) : (
           <table className="table-hippo">
@@ -93,6 +112,7 @@ export default function CoursesPage() {
                 <th>Distance</th>
                 <th>Partants</th>
                 <th>Statut</th>
+                <th>IA</th>
                 <th></th>
               </tr>
             </thead>
@@ -106,6 +126,15 @@ export default function CoursesPage() {
                   <td>{course.distance ? `${course.distance} m` : "—"}</td>
                   <td>{course.nombre_partants ?? "—"}</td>
                   <td><BadgeStatut statut={course.statut} /></td>
+                  <td>
+                    {course.a_prediction ? (
+                      <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full font-medium">
+                        Prête
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">—</span>
+                    )}
+                  </td>
                   <td>
                     <Link
                       href={`/courses/${course.id}`}

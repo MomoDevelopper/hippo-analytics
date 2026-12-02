@@ -14,6 +14,7 @@ export interface Course {
   statut: string;
   partants?: Partant[];
   nombre_partants?: number;
+  a_prediction?: boolean;
 }
 
 export interface Partant {
@@ -134,6 +135,9 @@ export interface SyncStatus {
   derniere_execution: string | null;
   statut: string;
   fichiers_recuperes: number;
+  programmes_importes?: number;
+  resultats_importes?: number;
+  predictions_generees?: number;
   erreur: string | null;
   executions_totales: number;
   intervalle_heures: number;

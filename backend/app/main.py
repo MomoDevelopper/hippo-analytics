@@ -2,6 +2,7 @@
 HIPPO ANALYTICS — Application FastAPI principale.
 Plateforme d'analyse et de prédiction hippique pour PMU Burkina Faso (LONAB).
 """
+import os
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -96,14 +97,23 @@ app = FastAPI(
 )
 
 # ──────────────────────────────────────────────
-# CORS (autorise le frontend Next.js)
+# CORS (autorise le frontend Next.js local + Vercel)
 # ──────────────────────────────────────────────
+_cors_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "https://hippo-analytics.vercel.app",
+]
+_extra_origins = os.environ.get("CORS_ORIGINS") or settings.CORS_ORIGINS
+if _extra_origins:
+    _cors_origins.extend(
+        origin.strip().rstrip("/") for origin in _extra_origins.split(",") if origin.strip()
+    )
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-    ],
+    allow_origins=list(dict.fromkeys(_cors_origins)),
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

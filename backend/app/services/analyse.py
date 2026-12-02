@@ -226,6 +226,62 @@ def _note_regularite(performances: list[Performance]) -> float:
     return round(note, 2)
 
 
+def _analyser_musique(musique: Optional[str]) -> tuple[Optional[float], Optional[float]]:
+    """
+    Extrait une note de forme et de régularité depuis une chaîne de musique PMU/LONAB.
+    Formats gérés : '5.1.3.4.1', 'D.7.2.3.2', '1a2h3p0D'.
+    Retourne (note_forme, note_regularite) ou (None, None) si illisible.
+    """
+    if not musique:
+        return None, None
+
+    import re
+    import math
+
+    tokens = re.findall(r"(\d+|[DATda])", musique)
+    if not tokens:
+        return None, None
+
+    places_num: list[int] = []
+    score_pondere = 0.0
+    poids_total = 0.0
+
+    for idx, tok in enumerate(tokens[:6]):
+        poids = 1.0 / (idx + 1)
+        poids_total += poids
+        tu = tok.upper()
+        if tu in ("D", "A", "T"):
+            score = 15.0
+            places_num.append(12)
+        else:
+            val = int(tu)
+            if val == 0:
+                score = 22.0
+                places_num.append(10)
+            else:
+                score = max(15.0, min(98.0, 100.0 - (val - 1) * 11.0))
+                places_num.append(val)
+        score_pondere += score * poids
+
+    note_forme = round(score_pondere / poids_total, 2) if poids_total > 0 else None
+    note_reg = None
+    if len(places_num) >= 3:
+        moy = sum(places_num) / len(places_num)
+        var = sum((p - moy) ** 2 for p in places_num) / len(places_num)
+        note_reg = round(max(20.0, 100.0 - math.sqrt(var) * 14.0), 2)
+
+    return note_forme, note_reg
+
+
+def _note_cote(cote: Optional[float]) -> Optional[float]:
+    """Convertit une cote de départ (ex: 5.0) en score indicatif de marché (0-100)."""
+    if cote is None or cote <= 0:
+        return None
+    # cote 2 -> ~85, cote 5 -> ~67, cote 10 -> ~50, cote 30 -> ~27, cote 80 -> ~15
+    score = 100.0 / (1.0 + (cote / 10.0) ** 0.75)
+    return round(min(96.0, max(12.0, score * 1.15)), 2)
+
+
 def calculer_note_cheval(
     partant: Partant,
     distance_course: Optional[int],
@@ -256,12 +312,32 @@ def calculer_note_cheval(
         .all()
     )
 
-    # Calcul des sous-scores
+    # Calcul des sous-scores depuis l'historique en base
     forme = _note_forme(performances)
     distance = _note_distance(performances, distance_course)
     jockey = _note_jockey(partant.jockey, db)
     entraineur = _note_entraineur(cheval.entraineur, db)
     regularite = _note_regularite(performances)
+
+    # Enrichissement par la musique et la cote du programme LONAB lorsque l'historique local est limité
+    forme_mus, reg_mus = _analyser_musique(partant.musique)
+    note_cote = _note_cote(partant.cote_depart)
+
+    if not performances:
+        if forme_mus is not None:
+            forme = forme_mus
+        if reg_mus is not None:
+            regularite = reg_mus
+        if note_cote is not None:
+            # Lorsque les cotes officielles et la musique sont disponibles sur le programme,
+            # elles apportent un signal réel même avant l'accumulation de courses en base.
+            if forme_mus is not None:
+                forme = round(forme_mus * 0.65 + note_cote * 0.35, 2)
+            else:
+                forme = note_cote
+            distance = round(distance * 0.5 + note_cote * 0.5, 2)
+    elif len(performances) < 3 and forme_mus is not None:
+        forme = round(forme * 0.55 + forme_mus * 0.45, 2)
 
     # Note globale pondérée
     note_globale = (
@@ -271,6 +347,9 @@ def calculer_note_cheval(
         + entraineur * coefs["entraineur"]
         + regularite * coefs["regularite"]
     )
+    if note_cote is not None:
+        note_globale = note_globale * 0.85 + note_cote * 0.15
+
     note_globale = round(min(100.0, max(0.0, note_globale)), 2)
 
     return {
@@ -280,7 +359,7 @@ def calculer_note_cheval(
         "note_jockey": jockey,
         "note_entraineur": entraineur,
         "note_regularite": regularite,
-        "note_cote": 50.0,  # Calculé séparément avec les cotes
+        "note_cote": note_cote if note_cote is not None else 50.0,
         "nb_performances": len(performances),
     }
 

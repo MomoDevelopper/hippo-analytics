@@ -23,7 +23,6 @@ import { cn } from "@/lib/utils";
 const NAVIGATION = [
   { groupe: "Principal", items: [
     { label: "Tableau de bord", href: "/", icon: LayoutDashboard },
-    { label: "Programme du jour", href: "/programmes", icon: CalendarDays },
     { label: "Courses", href: "/courses", icon: CalendarDays },
   ]},
   { groupe: "Analyse", items: [
@@ -38,8 +37,8 @@ const NAVIGATION = [
   ]},
   { groupe: "Gestion", items: [
     { label: "Historique", href: "/historique", icon: History },
-    { label: "Importation", href: "/importation", icon: Upload },
     { label: "Synchronisation", href: "/synchronisation", icon: RefreshCw },
+    { label: "Import manuel", href: "/importation", icon: Upload },
     { label: "Administration", href: "/administration", icon: Settings },
   ]},
 ];

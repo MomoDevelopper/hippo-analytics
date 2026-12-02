@@ -44,7 +44,7 @@ export default function HypothesesPage() {
           {[...Array(5)].map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)}
         </div>
       ) : courses.length === 0 ? (
-        <MessageVide texte="Aucune course disponible. Importez un programme et lancez une prédiction." />
+        <MessageVide texte="Aucune course disponible pour le moment. Les courses et hypothèses sont générées automatiquement depuis LONAB." />
       ) : (
         <div className="grid gap-3">
           {courses.map((course) => (

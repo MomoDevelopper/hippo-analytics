@@ -1,58 +1,91 @@
 "use client";
 /**
  * Tableau de bord principal — HIPPO ANALYTICS
- * Vue d'ensemble : stats, courses du jour, dernières prédictions, sync.
+ * Vue d'ensemble : stats, courses récentes/à venir, dernières prédictions, sync auto LONAB.
  */
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Gauge,
   Users,
   UserCheck,
-  Trophy,
   RefreshCw,
   TrendingUp,
   CalendarDays,
   Brain,
 } from "lucide-react";
 import Link from "next/link";
+import toast from "react-hot-toast";
 import { statistiquesApi, coursesApi, syncApi } from "@/lib/api";
 import { StatCard, SkeletonCard, BadgeStatut, MessageVide } from "@/components/ui";
-import { formatDate, formatDateTime, formatPct } from "@/lib/utils";
+import { formatDate, formatDateTime } from "@/lib/utils";
 import type { StatistiquesGlobales, Course, SyncStatus } from "@/types";
 
 export default function DashboardPage() {
+  const queryClient = useQueryClient();
+
   const { data: statsData, isLoading: statsLoading } = useQuery<{ data: StatistiquesGlobales }>({
     queryKey: ["statistiques-globales"],
     queryFn: () => statistiquesApi.globales(),
+    refetchInterval: 30_000,
   });
 
   const { data: coursesData, isLoading: coursesLoading } = useQuery<{ data: { courses: Course[] } }>({
-    queryKey: ["courses-aujourd-hui"],
-    queryFn: () => {
-      const aujourd_hui = new Date().toISOString().split("T")[0];
-      return coursesApi.lister({ date_course: aujourd_hui });
-    },
-    refetchInterval: 120_000,
+    queryKey: ["courses-dashboard"],
+    queryFn: () => coursesApi.lister({}),
+    refetchInterval: 30_000,
   });
 
-  const { data: syncData } = useQuery<{ data: SyncStatus }>({
+  const {
+    data: syncData,
+    isLoading: syncLoading,
+    isError: syncError,
+  } = useQuery<{ data: SyncStatus }>({
     queryKey: ["sync-status"],
     queryFn: () => syncApi.statut(),
-    refetchInterval: 60_000,
+    refetchInterval: 15_000,
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: () => syncApi.lancer(),
+    onSuccess: () => {
+      toast.success("Synchronisation LONAB lancée !");
+      setTimeout(() => {
+        queryClient.invalidateQueries({ queryKey: ["sync-status"] });
+        queryClient.invalidateQueries({ queryKey: ["courses-dashboard"] });
+        queryClient.invalidateQueries({ queryKey: ["statistiques-globales"] });
+      }, 4000);
+    },
+    onError: () => toast.error("Impossible de joindre le backend"),
   });
 
   const stats = statsData?.data;
-  const courses = coursesData?.data?.courses || [];
+  const courses = (coursesData?.data?.courses || []).slice(0, 8);
   const sync = syncData?.data;
 
   return (
     <div className="space-y-6">
       {/* En-tête */}
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Tableau de bord</h1>
-        <p className="text-gray-500 text-sm mt-1">
-          {new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900">Tableau de bord</h1>
+          <p className="text-gray-500 text-sm mt-1">
+            {new Date().toLocaleDateString("fr-FR", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+              year: "numeric",
+            })}
+          </p>
+        </div>
+
+        <button
+          onClick={() => syncMutation.mutate()}
+          disabled={syncMutation.isPending}
+          className="btn-primary text-sm"
+        >
+          <RefreshCw size={15} className={syncMutation.isPending ? "animate-spin" : ""} />
+          {syncMutation.isPending ? "Synchronisation..." : "Actualiser LONAB"}
+        </button>
       </div>
 
       {/* Statistiques globales */}
@@ -95,12 +128,12 @@ export default function DashboardPage() {
       </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Courses du jour */}
+        {/* Courses LONAB récentes & à venir */}
         <div className="lg:col-span-2 card">
           <div className="flex items-center justify-between mb-4">
             <div className="flex items-center gap-2">
               <CalendarDays size={18} className="text-hippo-600" />
-              <h2 className="font-semibold text-gray-800">Courses du jour</h2>
+              <h2 className="font-semibold text-gray-800">Courses récentes & à venir (LONAB)</h2>
             </div>
             <Link href="/courses" className="text-xs text-hippo-600 hover:underline">
               Voir toutes →
@@ -114,7 +147,16 @@ export default function DashboardPage() {
               ))}
             </div>
           ) : courses.length === 0 ? (
-            <MessageVide texte="Aucune course programmée aujourd'hui" />
+            <div className="py-4 text-center space-y-3">
+              <MessageVide texte="Aucune course en base pour le moment — la synchronisation automatique récupère les programmes LONAB." />
+              <button
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending}
+                className="btn-secondary text-xs"
+              >
+                Synchroniser maintenant
+              </button>
+            </div>
           ) : (
             <div className="space-y-2">
               {courses.map((course) => (
@@ -132,12 +174,20 @@ export default function DashboardPage() {
                         {course.hippodrome}
                       </p>
                       <p className="text-xs text-gray-400">
+                        {formatDate(course.date)} ·{" "}
                         {course.distance ? `${course.distance}m` : "Distance N/D"} ·{" "}
                         {course.nombre_partants ?? "?"} partants
                       </p>
                     </div>
                   </div>
-                  <BadgeStatut statut={course.statut} />
+                  <div className="flex items-center gap-2">
+                    {course.a_prediction && (
+                      <span className="text-[11px] bg-green-50 text-green-700 px-2 py-0.5 rounded-full font-medium">
+                        IA prête
+                      </span>
+                    )}
+                    <BadgeStatut statut={course.statut} />
+                  </div>
                 </Link>
               ))}
             </div>
@@ -152,17 +202,25 @@ export default function DashboardPage() {
               <RefreshCw size={16} className="text-hippo-600" />
               <h3 className="font-semibold text-gray-800 text-sm">Synchronisation LONAB</h3>
             </div>
-            {sync ? (
+            {syncLoading ? (
+              <p className="text-xs text-gray-400">Connexion au backend...</p>
+            ) : syncError ? (
+              <p className="text-xs text-red-500">
+                ⚠️ Backend inaccessible — vérifiez la connexion API.
+              </p>
+            ) : sync ? (
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between">
                   <span className="text-gray-500">Statut</span>
                   <span className={
                     sync.statut === "succès" ? "text-green-600 font-medium" :
+                    sync.statut === "en_cours" ? "text-hippo-600 font-medium" :
                     sync.statut === "source_indisponible" ? "text-orange-500" :
-                    sync.statut === "jamais_executé" ? "text-gray-400" :
+                    sync.statut === "jamais_executé" ? "text-gray-500" :
                     "text-red-500"
                   }>
-                    {sync.statut === "jamais_executé" ? "En attente" :
+                    {sync.statut === "en_cours" ? "🔄 En cours..." :
+                     sync.statut === "jamais_executé" ? "Initialisation..." :
                      sync.statut === "succès" ? "✓ OK" :
                      sync.statut === "source_indisponible" ? "Source indisponible" :
                      sync.statut}
@@ -186,9 +244,7 @@ export default function DashboardPage() {
                   <p className="text-xs text-red-500 mt-1">⚠️ {sync.erreur}</p>
                 )}
               </div>
-            ) : (
-              <p className="text-xs text-gray-400">Connexion au backend...</p>
-            )}
+            ) : null}
             <Link
               href="/synchronisation"
               className="mt-3 w-full btn-secondary text-xs py-1.5 justify-center"
@@ -205,8 +261,7 @@ export default function DashboardPage() {
             </div>
             {stats?.moteur_prediction.courses_evaluables === 0 ? (
               <p className="text-xs text-gray-400">
-                Pas encore de données pour mesurer la précision du modèle.
-                Enregistrez des résultats officiels pour activer cette section.
+                En attente de courses évaluées avec arrivées officielles LONAB.
               </p>
             ) : (
               <div className="text-sm space-y-1">
@@ -233,10 +288,10 @@ export default function DashboardPage() {
         </h2>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
           {[
-            { label: "Importer un programme", href: "/importation", icon: "📥", desc: "PDF ou Excel" },
-            { label: "Lancer une prédiction", href: "/predictions", icon: "🎯", desc: "Monte Carlo" },
-            { label: "Voir les hypothèses", href: "/hypotheses", icon: "📋", desc: "Top 5 ordonnés" },
-            { label: "Enregistrer un résultat", href: "/historique", icon: "✅", desc: "Arrivée officielle" },
+            { label: "Prédictions automatiques", href: "/predictions", icon: "🎯", desc: "Monte Carlo + IA" },
+            { label: "Voir les hypothèses", href: "/hypotheses", icon: "📋", desc: "Top 50 ordonnés" },
+            { label: "Historique & Arrivées", href: "/historique", icon: "✅", desc: "Résultats officiels LONAB" },
+            { label: "Synchronisation LONAB", href: "/synchronisation", icon: "🔄", desc: "Collecte auto 6h" },
           ].map((item) => (
             <Link
               key={item.href}

@@ -7,8 +7,10 @@ n'est pas connecté.
 """
 import os
 import logging
+from datetime import datetime, timedelta
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
+from apscheduler.triggers.date import DateTrigger
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,15 @@ def demarrer_scheduler():
         name="Synchronisation programmes LONAB / PMU Burkina Faso",
         replace_existing=True,
         misfire_grace_time=3600,   # Tolérance d'une heure si le serveur est redémarré
+    )
+
+    # Première synchronisation automatique dès le démarrage (5s après boot)
+    scheduler.add_job(
+        func=sync_programmes,
+        trigger=DateTrigger(run_date=datetime.now(scheduler.timezone) + timedelta(seconds=5)),
+        id="sync_initiale_lonab",
+        name="Synchronisation initiale LONAB au démarrage",
+        replace_existing=True,
     )
 
     scheduler.start()

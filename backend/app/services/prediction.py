@@ -83,6 +83,8 @@ def simulation_monte_carlo(
         chacune sous la forme :
         {"ordre": [id1, id2, id3, id4, id5], "probabilite": 0.0085, "rang": 1}
     """
+    if len(probabilites) == 0:
+        return []
     if len(probabilites) < top_n:
         logger.warning(
             f"Seulement {len(probabilites)} partants pour simuler {top_n} positions"
@@ -90,31 +92,30 @@ def simulation_monte_carlo(
         top_n = len(probabilites)
 
     ids = list(probabilites.keys())
-    poids = np.array([probabilites[i] for i in ids], dtype=float)
+    poids = np.array([max(1e-9, float(probabilites[i])) for i in ids], dtype=float)
+    n_partants = len(ids)
 
     # Compteur des ordres observés
     compteur: Counter = Counter()
 
-    logger.info(f"Démarrage simulation Monte Carlo : {n_runs:,} runs, {len(ids)} partants")
+    logger.info(f"Démarrage simulation Monte Carlo : {n_runs:,} runs, {n_partants} partants")
 
-    for _ in range(n_runs):
-        poids_courants = poids.copy()
-        ordre = []
+    # Tirage Plackett-Luce exact via Exponential Race :
+    # E_j = -ln(U_j) / w_j => trier E_j croissant produit la distribution Plackett-Luce exacte sans remise.
+    batch_size = 25_000
+    restant = n_runs
+    while restant > 0:
+        b = min(batch_size, restant)
+        u = np.random.uniform(1e-12, 1.0, size=(b, n_partants))
+        exp_times = -np.log(u) / poids
+        top_indices = np.argpartition(exp_times, kth=top_n - 1, axis=1)[:, :top_n]
+        top_scores = np.take_along_axis(exp_times, top_indices, axis=1)
+        ordre_local = np.argsort(top_scores, axis=1)
+        ordres_batch = np.take_along_axis(top_indices, ordre_local, axis=1)
 
-        for position in range(top_n):
-            total = poids_courants.sum()
-            if total <= 0:
-                break
-
-            # Tirage pondéré
-            probas_norm = poids_courants / total
-            index_choisi = np.random.choice(len(ids), p=probas_norm)
-
-            ordre.append(ids[index_choisi])
-            poids_courants[index_choisi] = 0.0  # Retirer le cheval choisi
-
-        if len(ordre) == top_n:
-            compteur[tuple(ordre)] += 1
+        for row in ordres_batch:
+            compteur[tuple(ids[int(idx)] for idx in row)] += 1
+        restant -= b
 
     # Conversion en liste triée par fréquence décroissante
     total_valide = sum(compteur.values())
