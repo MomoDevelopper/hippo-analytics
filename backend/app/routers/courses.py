@@ -11,8 +11,28 @@ from app.database import get_db
 from app.models.course import Course
 from app.models.partant import Partant
 from app.models.pronostic import Pronostic
+from app.models.arrivee import Arrivee
 
 router = APIRouter(prefix="/courses", tags=["Courses"])
+
+
+def _extraire_numeros_arrivee(arrivee: Optional[Arrivee], partants_by_cheval: Optional[dict[int, int]] = None) -> Optional[list[int]]:
+    """Retourne la liste ordonnée des numéros de partants de l'arrivée officielle."""
+    if not arrivee:
+        return None
+    if arrivee.classement_detaille:
+        nums = [
+            int(item["numero"])
+            for item in sorted(arrivee.classement_detaille, key=lambda x: x.get("place", 99))
+            if isinstance(item, dict) and item.get("numero") is not None
+        ]
+        if nums:
+            return nums
+    if arrivee.classement_officiel and partants_by_cheval:
+        nums = [partants_by_cheval[cid] for cid in arrivee.classement_officiel if cid in partants_by_cheval]
+        if nums:
+            return nums
+    return None
 
 
 @router.get("/", summary="Liste des courses")
@@ -35,6 +55,8 @@ def lister_courses(
     courses = query.order_by(Course.date_course.desc(), Course.numero_course).limit(limit).all()
     course_ids = [c.id for c in courses]
     courses_avec_prono = set()
+    arrivees_par_course: dict[int, Arrivee] = {}
+    partants_map: dict[int, dict[int, int]] = {}
     if course_ids:
         courses_avec_prono = {
             row[0]
@@ -43,6 +65,14 @@ def lister_courses(
             .distinct()
             .all()
         }
+        for arr in db.query(Arrivee).filter(Arrivee.course_id.in_(course_ids)).all():
+            arrivees_par_course[arr.course_id] = arr
+        for cid, chid, num in (
+            db.query(Partant.course_id, Partant.cheval_id, Partant.numero_partant)
+            .filter(Partant.course_id.in_(course_ids))
+            .all()
+        ):
+            partants_map.setdefault(cid, {})[chid] = num
 
     return {
         "courses": [
@@ -57,6 +87,10 @@ def lister_courses(
                 "nombre_partants": c.nombre_partants,
                 "partants": c.nombre_partants,
                 "a_prediction": c.id in courses_avec_prono,
+                "arrivee_numeros": _extraire_numeros_arrivee(
+                    arrivees_par_course.get(c.id),
+                    partants_map.get(c.id),
+                ),
             }
             for c in courses
         ],
@@ -77,6 +111,8 @@ def detail_course(course_id: int, db: Session = Depends(get_db)):
         .order_by(Partant.numero_partant)
         .all()
     )
+    arrivee = db.query(Arrivee).filter(Arrivee.course_id == course_id).first()
+    partants_by_cheval = {p.cheval_id: p.numero_partant for p in partants}
 
     return {
         "id": course.id,
@@ -88,14 +124,19 @@ def detail_course(course_id: int, db: Session = Depends(get_db)):
         "type_piste": course.type_piste,
         "conditions": course.conditions,
         "statut": course.statut,
+        "arrivee_numeros": _extraire_numeros_arrivee(arrivee, partants_by_cheval),
         "partants": [
             {
                 "id": p.id,
+                "cheval_id": p.cheval_id,
                 "numero": p.numero_partant,
                 "cheval": p.cheval.nom if p.cheval else None,
-                "jockey": f"{p.jockey.prenom} {p.jockey.nom}" if p.jockey else None,
+                "jockey": (
+                    " ".join(filter(None, [p.jockey.prenom, p.jockey.nom]))
+                    if p.jockey else None
+                ),
                 "entraineur": (
-                    f"{p.cheval.entraineur.prenom} {p.cheval.entraineur.nom}"
+                    " ".join(filter(None, [p.cheval.entraineur.prenom, p.cheval.entraineur.nom]))
                     if p.cheval and p.cheval.entraineur else None
                 ),
                 "musique": p.musique,

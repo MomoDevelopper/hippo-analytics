@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 const NAVIGATION = [
   { groupe: "Principal", items: [
     { label: "Tableau de bord", href: "/", icon: LayoutDashboard },
+    { label: "Programme du jour", href: "/programmes", icon: CalendarDays },
     { label: "Courses", href: "/courses", icon: CalendarDays },
   ]},
   { groupe: "Analyse", items: [

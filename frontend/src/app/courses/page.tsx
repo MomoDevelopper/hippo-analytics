@@ -112,6 +112,7 @@ export default function CoursesPage() {
                 <th>Distance</th>
                 <th>Partants</th>
                 <th>Statut</th>
+                <th>Arrivée</th>
                 <th>IA</th>
                 <th></th>
               </tr>
@@ -126,6 +127,15 @@ export default function CoursesPage() {
                   <td>{course.distance ? `${course.distance} m` : "—"}</td>
                   <td>{course.nombre_partants ?? "—"}</td>
                   <td><BadgeStatut statut={course.statut} /></td>
+                  <td>
+                    {course.arrivee_numeros && course.arrivee_numeros.length > 0 ? (
+                      <span className="text-xs font-bold bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded-md">
+                        {course.arrivee_numeros.join("-")}
+                      </span>
+                    ) : (
+                      <span className="text-xs text-gray-400">—</span>
+                    )}
+                  </td>
                   <td>
                     {course.a_prediction ? (
                       <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full font-medium">

@@ -4,6 +4,7 @@
  */
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import toast from "react-hot-toast";
 import { History, CheckCircle, Plus } from "lucide-react";
 import { coursesApi, resultatsApi } from "@/lib/api";
@@ -138,7 +139,9 @@ export default function HistoriquePage() {
                 <th>Date</th>
                 <th>Hippodrome</th>
                 <th>Course</th>
+                <th>Arrivée officielle</th>
                 <th>Statut</th>
+                <th></th>
               </tr>
             </thead>
             <tbody>
@@ -147,7 +150,34 @@ export default function HistoriquePage() {
                   <td>{formatDate(c.date)}</td>
                   <td className="font-medium">{c.hippodrome}</td>
                   <td>{c.reunion} — C{c.numero}</td>
+                  <td>
+                    {c.arrivee_numeros && c.arrivee_numeros.length > 0 ? (
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {c.arrivee_numeros.map((num, idx) => (
+                          <span
+                            key={`${num}-${idx}`}
+                            className={`px-2 py-0.5 rounded text-xs font-bold ${
+                              idx === 0 ? "bg-yellow-200 text-yellow-900" :
+                              idx === 1 ? "bg-gray-200 text-gray-800" :
+                              idx === 2 ? "bg-orange-200 text-orange-900" :
+                              "bg-blue-50 text-blue-700"
+                            }`}
+                          >
+                            {num}
+                          </span>
+                        ))}
+                      </div>
+                    ) : "—"}
+                  </td>
                   <td><BadgeStatut statut={c.statut} /></td>
+                  <td>
+                    <Link
+                      href={`/courses/${c.id}`}
+                      className="text-xs text-hippo-600 hover:underline font-medium"
+                    >
+                      Voir →
+                    </Link>
+                  </td>
                 </tr>
               ))}
             </tbody>

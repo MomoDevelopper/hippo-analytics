@@ -101,6 +101,37 @@ export default function DetailCoursePage() {
         </div>
       </div>
 
+      {/* Arrivée officielle LONAB si disponible */}
+      {course.arrivee_numeros && course.arrivee_numeros.length > 0 && (
+        <div className="card bg-yellow-50 border-yellow-200">
+          <div className="flex items-center gap-2 mb-3">
+            <Trophy size={18} className="text-yellow-600" />
+            <h2 className="font-semibold text-yellow-900">Arrivée officielle LONAB</h2>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {course.arrivee_numeros.map((num, idx) => {
+              const p = course.partants?.find((item) => item.numero === num);
+              return (
+                <div
+                  key={`${num}-${idx}`}
+                  className="flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-yellow-200"
+                >
+                  <span className={`text-sm font-bold ${
+                    idx === 0 ? "text-yellow-600" : idx === 1 ? "text-gray-500" : idx === 2 ? "text-orange-500" : "text-gray-400"
+                  }`}>
+                    {idx + 1}{idx === 0 ? "er" : "ème"}
+                  </span>
+                  <span className="w-7 h-7 rounded-full bg-yellow-100 text-yellow-900 text-xs font-bold flex items-center justify-center">
+                    {num}
+                  </span>
+                  {p?.cheval && <span className="text-sm font-medium text-gray-800">{p.cheval}</span>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Onglets */}
       <div className="flex gap-1 border-b border-gray-200">
         {(["partants", "prediction", "hypotheses"] as const).map((o) => (

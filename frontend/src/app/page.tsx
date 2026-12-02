@@ -12,6 +12,7 @@ import {
   TrendingUp,
   CalendarDays,
   Brain,
+  Trophy,
 } from "lucide-react";
 import Link from "next/link";
 import toast from "react-hot-toast";
@@ -59,8 +60,18 @@ export default function DashboardPage() {
   });
 
   const stats = statsData?.data;
-  const courses = (coursesData?.data?.courses || []).slice(0, 8);
+  const allCourses = coursesData?.data?.courses || [];
+  const courses = allCourses.slice(0, 8);
   const sync = syncData?.data;
+
+  const todayStr = new Date().toISOString().split("T")[0];
+  const derniereArriveeCourse =
+    allCourses.find((c) => c.date === todayStr && c.arrivee_numeros?.length) ||
+    allCourses.find((c) => c.arrivee_numeros?.length);
+  const prochainProgramme =
+    allCourses.find((c) => c.date === todayStr && c.statut === "programmée") ||
+    allCourses.find((c) => c.statut === "programmée") ||
+    allCourses[0];
 
   return (
     <div className="space-y-6">
@@ -127,6 +138,69 @@ export default function DashboardPage() {
         )}
       </section>
 
+      {/* Mise en avant : Arrivée d'aujourd'hui & Prochain programme */}
+      {(derniereArriveeCourse || prochainProgramme) && (
+        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {derniereArriveeCourse && (
+            <Link
+              href={`/courses/${derniereArriveeCourse.id}`}
+              className="card border-l-4 border-l-yellow-400 bg-yellow-50/40 hover:shadow-md transition-all"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-yellow-700 flex items-center gap-1.5">
+                  <Trophy size={14} />
+                  {derniereArriveeCourse.date === todayStr
+                    ? "Arrivée d'aujourd'hui (LONAB)"
+                    : `Dernière arrivée (${formatDate(derniereArriveeCourse.date)})`}
+                </span>
+                <span className="text-xs text-hippo-600 font-medium">Détails →</span>
+              </div>
+              <p className="font-semibold text-gray-800 text-sm mb-2">
+                {derniereArriveeCourse.hippodrome} · {derniereArriveeCourse.reunion} C{derniereArriveeCourse.numero}
+              </p>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {derniereArriveeCourse.arrivee_numeros!.map((num, idx) => (
+                  <span
+                    key={`${num}-${idx}`}
+                    className={`px-2.5 py-1 rounded-lg text-sm font-bold ${
+                      idx === 0 ? "bg-yellow-400 text-yellow-950" :
+                      idx === 1 ? "bg-gray-200 text-gray-800" :
+                      idx === 2 ? "bg-orange-200 text-orange-900" :
+                      "bg-white text-gray-800 border border-yellow-200"
+                    }`}
+                  >
+                    {num}
+                  </span>
+                ))}
+              </div>
+            </Link>
+          )}
+
+          {prochainProgramme && (
+            <Link
+              href="/programmes"
+              className="card border-l-4 border-l-hippo-500 bg-blue-50/30 hover:shadow-md transition-all"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-hippo-700 flex items-center gap-1.5">
+                  <CalendarDays size={14} />
+                  Programme {prochainProgramme.date === todayStr ? "du jour" : `du ${formatDate(prochainProgramme.date)}`}
+                </span>
+                <span className="text-xs text-hippo-600 font-medium">Voir le programme →</span>
+              </div>
+              <p className="font-semibold text-gray-900">
+                {prochainProgramme.hippodrome} — {prochainProgramme.reunion} C{prochainProgramme.numero}
+              </p>
+              <p className="text-xs text-gray-500 mt-1">
+                {prochainProgramme.distance ? `${prochainProgramme.distance} m` : "Distance N/D"} ·{" "}
+                {prochainProgramme.nombre_partants ?? "?"} partants
+                {prochainProgramme.a_prediction ? " · Prédiction IA prête ✓" : ""}
+              </p>
+            </Link>
+          )}
+        </section>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Courses LONAB récentes & à venir */}
         <div className="lg:col-span-2 card">
@@ -181,6 +255,11 @@ export default function DashboardPage() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
+                    {course.arrivee_numeros && course.arrivee_numeros.length > 0 && (
+                      <span className="text-[11px] bg-yellow-100 text-yellow-800 px-2 py-0.5 rounded-full font-bold">
+                        ARR: {course.arrivee_numeros.join("-")}
+                      </span>
+                    )}
                     {course.a_prediction && (
                       <span className="text-[11px] bg-green-50 text-green-700 px-2 py-0.5 rounded-full font-medium">
                         IA prête
