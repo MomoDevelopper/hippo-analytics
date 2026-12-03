@@ -19,7 +19,7 @@ export default function DetailCoursePage() {
   const params = useParams();
   const courseId = Number(params.id);
   const queryClient = useQueryClient();
-  const [onglet, setOnglet] = useState<"partants" | "prediction" | "hypotheses">("partants");
+  const [onglet, setOnglet] = useState<"partants" | "prediction" | "hypotheses">("prediction");
 
   // Détail de la course
   const { data: courseData, isLoading } = useQuery<{ data: Course }>({

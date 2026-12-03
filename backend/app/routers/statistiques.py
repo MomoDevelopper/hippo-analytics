@@ -27,12 +27,27 @@ def statistiques_globales(db: Session = Depends(get_db)):
     total_pronostics = db.query(Pronostic).count()
 
     # Précision du modèle : courses avec pronostic ET arrivée officielle
-    courses_evaluables = (
-        db.query(Pronostic)
-        .join(Arrivee, Pronostic.course_id == Arrivee.course_id, isouter=True)
-        .filter(Arrivee.id.isnot(None))
-        .count()
+    pronos_eval = (
+        db.query(Pronostic, Arrivee)
+        .join(Arrivee, Pronostic.course_id == Arrivee.course_id)
+        .all()
     )
+    courses_evaluables = len({p.course_id for p, _ in pronos_eval})
+
+    precision_txt = "Données insuffisantes pour l'instant"
+    if pronos_eval:
+        nb_gagnant = sum(
+            1 for p, a in pronos_eval
+            if a.classement_officiel and p.top5_predit and a.classement_officiel[0] == p.top5_predit[0]
+        )
+        moy_communs = sum(
+            len(set((a.classement_officiel or [])[:5]) & set((p.top5_predit or [])[:5]))
+            for p, a in pronos_eval
+        ) / len(pronos_eval)
+        taux_g = round(nb_gagnant / len(pronos_eval) * 100, 1)
+        from app.services.modele_ia import MODEL_PATH
+        tag_xgb = " · XGBoost actif ✓" if MODEL_PATH.exists() else ""
+        precision_txt = f"Gagnant: {taux_g}% · Moy: {moy_communs:.1f}/5 chevaux{tag_xgb}"
 
     return {
         "base_de_donnees": {
@@ -45,7 +60,7 @@ def statistiques_globales(db: Session = Depends(get_db)):
         "moteur_prediction": {
             "pronostics_generes": total_pronostics,
             "courses_evaluables": courses_evaluables,
-            "precision": "Données insuffisantes pour l'instant" if courses_evaluables < 10 else "Calculée",
+            "precision": precision_txt,
         },
     }
 

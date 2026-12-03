@@ -51,10 +51,14 @@ def construire_features(partant_id: int, db: Session) -> Optional[np.ndarray]:
     cheval = partant.cheval
     course = partant.course
 
-    # ── Performances récentes du cheval
+    # ── Performances récentes du cheval STRICTEMENT avant la date de la course (zéro fuite)
+    date_ref = course.date_course if course else date.today()
     perfs = (
         db.query(Performance)
-        .filter(Performance.cheval_id == cheval.id)
+        .filter(
+            Performance.cheval_id == cheval.id,
+            Performance.date_course < date_ref,
+        )
         .order_by(Performance.date_course.desc())
         .limit(10)
         .all()
@@ -80,15 +84,21 @@ def construire_features(partant_id: int, db: Session) -> Optional[np.ndarray]:
     # Feature : cote de départ
     cote = partant.cote_depart or 10.0
 
-    # Feature : stats jockey (90 jours)
+    # Feature : musique du programme LONAB
+    from app.services.analyse import _analyser_musique
+    note_musique, _ = _analyser_musique(partant.musique)
+    note_musique_val = float(note_musique) if note_musique is not None else 50.0
+
+    # Feature : stats jockey (90 jours avant la course)
     jockey_victoires, jockey_courses = 0, 0
     if partant.jockey:
-        date_limite = date.today() - timedelta(days=90)
+        date_limite = date_ref - timedelta(days=90)
         jockey_perfs = (
             db.query(Performance)
             .filter(
                 Performance.jockey_id == partant.jockey_id,
                 Performance.date_course >= date_limite,
+                Performance.date_course < date_ref,
             )
             .all()
         )
@@ -97,17 +107,18 @@ def construire_features(partant_id: int, db: Session) -> Optional[np.ndarray]:
 
     jockey_taux = jockey_victoires / jockey_courses if jockey_courses > 0 else 0.0
 
-    # Feature : stats entraîneur (90 jours)
+    # Feature : stats entraîneur (90 jours avant la course)
     entraineur_taux = 0.0
     if cheval.entraineur_id:
         from app.models.cheval import Cheval as ChevalModel
-        date_limite = date.today() - timedelta(days=90)
+        date_limite = date_ref - timedelta(days=90)
         entraineur_perfs = (
             db.query(Performance)
             .join(ChevalModel, Performance.cheval_id == ChevalModel.id)
             .filter(
                 ChevalModel.entraineur_id == cheval.entraineur_id,
                 Performance.date_course >= date_limite,
+                Performance.date_course < date_ref,
             )
             .all()
         )
@@ -135,6 +146,7 @@ def construire_features(partant_id: int, db: Session) -> Optional[np.ndarray]:
         entraineur_taux,       # Taux victoire entraîneur
         regularite,            # Régularité
         float(len(perfs)),     # Nombre total de sorties historiques
+        note_musique_val,      # Score extrait de la musique LONAB
     ], dtype=float)
 
     return features
@@ -153,6 +165,7 @@ FEATURE_NAMES = [
     "entraineur_taux_victoire",
     "regularite",
     "nb_sorties_total",
+    "note_musique",
 ]
 
 
@@ -223,10 +236,9 @@ def entrainer_modele(db: Session, nb_jours_historique: int = 365) -> dict:
             .all()
         )
 
+        place_non_classe = float(min(12, len(classement) + 4))
         for partant in partants:
-            place_reelle = place_par_cheval.get(partant.cheval_id)
-            if not place_reelle:
-                continue
+            place_reelle = place_par_cheval.get(partant.cheval_id, place_non_classe)
 
             features = construire_features(partant.id, db)
             if features is not None:
@@ -280,7 +292,7 @@ def entrainer_modele(db: Session, nb_jours_historique: int = 365) -> dict:
         "precision_top1": float(sum(1 for a, b in zip(y_test, y_pred) if round(b) == round(a)) / max(1, len(y_test))),
         "precision_top3": float(sum(1 for a, b in zip(y_test, y_pred) if b <= 3) / max(1, len(y_test))),
         "precision_top5": float(sum(1 for a, b in zip(y_test, y_pred) if b <= 5) / max(1, len(y_test))),
-        "mae_places": round(mae, 3),
+        "mae_places": round(float(mae), 3),
         "chemin_modele": str(MODEL_PATH),
     }
 

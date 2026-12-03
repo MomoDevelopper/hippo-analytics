@@ -54,17 +54,18 @@ def lister_courses(
 
     courses = query.order_by(Course.date_course.desc(), Course.numero_course).limit(limit).all()
     course_ids = [c.id for c in courses]
-    courses_avec_prono = set()
+    pronos_par_course: dict[int, Pronostic] = {}
     arrivees_par_course: dict[int, Arrivee] = {}
     partants_map: dict[int, dict[int, int]] = {}
     if course_ids:
-        courses_avec_prono = {
-            row[0]
-            for row in db.query(Pronostic.course_id)
+        for pr in (
+            db.query(Pronostic)
             .filter(Pronostic.course_id.in_(course_ids))
-            .distinct()
+            .order_by(Pronostic.date_generation.desc())
             .all()
-        }
+        ):
+            if pr.course_id not in pronos_par_course:
+                pronos_par_course[pr.course_id] = pr
         for arr in db.query(Arrivee).filter(Arrivee.course_id.in_(course_ids)).all():
             arrivees_par_course[arr.course_id] = arr
         for cid, chid, num in (
@@ -73,6 +74,14 @@ def lister_courses(
             .all()
         ):
             partants_map.setdefault(cid, {})[chid] = num
+
+    def _top5_numeros(course_id: int) -> Optional[list[int]]:
+        pr = pronos_par_course.get(course_id)
+        if not pr or not pr.top5_predit:
+            return None
+        pmap = partants_map.get(course_id, {})
+        nums = [pmap[cid] for cid in pr.top5_predit if cid in pmap]
+        return nums or None
 
     return {
         "courses": [
@@ -86,7 +95,8 @@ def lister_courses(
                 "statut": c.statut,
                 "nombre_partants": c.nombre_partants,
                 "partants": c.nombre_partants,
-                "a_prediction": c.id in courses_avec_prono,
+                "a_prediction": c.id in pronos_par_course,
+                "top5_predit_numeros": _top5_numeros(c.id),
                 "arrivee_numeros": _extraire_numeros_arrivee(
                     arrivees_par_course.get(c.id),
                     partants_map.get(c.id),

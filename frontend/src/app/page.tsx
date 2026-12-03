@@ -138,9 +138,9 @@ export default function DashboardPage() {
         )}
       </section>
 
-      {/* Mise en avant : Arrivée d'aujourd'hui & Prochain programme */}
+      {/* Mise en avant : Arrivée du jour, Prédiction du jour & Programme */}
       {(derniereArriveeCourse || prochainProgramme) && (
-        <section className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <section className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           {derniereArriveeCourse && (
             <Link
               href={`/courses/${derniereArriveeCourse.id}`}
@@ -150,8 +150,8 @@ export default function DashboardPage() {
                 <span className="text-xs font-semibold uppercase tracking-wider text-yellow-700 flex items-center gap-1.5">
                   <Trophy size={14} />
                   {derniereArriveeCourse.date === todayStr
-                    ? "Arrivée d'aujourd'hui (LONAB)"
-                    : `Dernière arrivée (${formatDate(derniereArriveeCourse.date)})`}
+                    ? "Arrivée d'aujourd'hui"
+                    : `Arrivée du ${formatDate(derniereArriveeCourse.date)}`}
                 </span>
                 <span className="text-xs text-hippo-600 font-medium">Détails →</span>
               </div>
@@ -176,6 +176,37 @@ export default function DashboardPage() {
             </Link>
           )}
 
+          {prochainProgramme && prochainProgramme.top5_predit_numeros && (
+            <Link
+              href={`/courses/${prochainProgramme.id}`}
+              className="card border-l-4 border-l-green-500 bg-green-50/30 hover:shadow-md transition-all"
+            >
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-green-700 flex items-center gap-1.5">
+                  <Brain size={14} />
+                  Prédiction {prochainProgramme.date === todayStr ? "du jour" : `du ${formatDate(prochainProgramme.date)}`}
+                </span>
+                <span className="text-xs text-hippo-600 font-medium">Analyse complète →</span>
+              </div>
+              <p className="font-semibold text-gray-800 text-sm mb-2">
+                {prochainProgramme.hippodrome} · {prochainProgramme.reunion} C{prochainProgramme.numero}
+              </p>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {prochainProgramme.top5_predit_numeros.map((num, idx) => (
+                  <span
+                    key={`pred-${num}-${idx}`}
+                    className={`px-2.5 py-1 rounded-lg text-sm font-bold ${
+                      idx === 0 ? "bg-green-600 text-white" :
+                      "bg-white text-green-800 border border-green-200"
+                    }`}
+                  >
+                    N°{num}
+                  </span>
+                ))}
+              </div>
+            </Link>
+          )}
+
           {prochainProgramme && (
             <Link
               href="/programmes"
@@ -186,15 +217,15 @@ export default function DashboardPage() {
                   <CalendarDays size={14} />
                   Programme {prochainProgramme.date === todayStr ? "du jour" : `du ${formatDate(prochainProgramme.date)}`}
                 </span>
-                <span className="text-xs text-hippo-600 font-medium">Voir le programme →</span>
+                <span className="text-xs text-hippo-600 font-medium">Voir les partants →</span>
               </div>
-              <p className="font-semibold text-gray-900">
+              <p className="font-semibold text-gray-900 text-sm">
                 {prochainProgramme.hippodrome} — {prochainProgramme.reunion} C{prochainProgramme.numero}
               </p>
-              <p className="text-xs text-gray-500 mt-1">
+              <p className="text-xs text-gray-500 mt-2">
                 {prochainProgramme.distance ? `${prochainProgramme.distance} m` : "Distance N/D"} ·{" "}
                 {prochainProgramme.nombre_partants ?? "?"} partants
-                {prochainProgramme.a_prediction ? " · Prédiction IA prête ✓" : ""}
+                {prochainProgramme.a_prediction ? " · Pronostic IA prêt ✓" : ""}
               </p>
             </Link>
           )}
@@ -260,11 +291,15 @@ export default function DashboardPage() {
                         ARR: {course.arrivee_numeros.join("-")}
                       </span>
                     )}
-                    {course.a_prediction && (
+                    {course.top5_predit_numeros && course.top5_predit_numeros.length > 0 ? (
+                      <span className="text-[11px] bg-green-50 text-green-700 px-2 py-0.5 rounded-full font-bold">
+                        IA: {course.top5_predit_numeros.join("-")}
+                      </span>
+                    ) : course.a_prediction ? (
                       <span className="text-[11px] bg-green-50 text-green-700 px-2 py-0.5 rounded-full font-medium">
                         IA prête
                       </span>
-                    )}
+                    ) : null}
                     <BadgeStatut statut={course.statut} />
                   </div>
                 </Link>

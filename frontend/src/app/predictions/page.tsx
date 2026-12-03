@@ -112,6 +112,30 @@ export default function PredictionsPage() {
                   {course.distance ? `${course.distance}m` : "Distance N/D"} ·{" "}
                   {course.nombre_partants ?? "?"} partants
                 </p>
+                {(course.top5_predit_numeros?.length || course.arrivee_numeros?.length) ? (
+                  <div className="flex flex-wrap items-center gap-3 mt-2 text-xs">
+                    {course.top5_predit_numeros && course.top5_predit_numeros.length > 0 && (
+                      <div className="flex items-center gap-1">
+                        <span className="font-medium text-green-700">Top 5 IA :</span>
+                        {course.top5_predit_numeros.map((n, idx) => (
+                          <span key={`p-${n}-${idx}`} className="px-1.5 py-0.5 rounded bg-green-100 text-green-800 font-bold">
+                            {n}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {course.arrivee_numeros && course.arrivee_numeros.length > 0 && (
+                      <div className="flex items-center gap-1">
+                        <span className="font-medium text-yellow-700">Arrivée :</span>
+                        {course.arrivee_numeros.map((n, idx) => (
+                          <span key={`a-${n}-${idx}`} className="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-800 font-bold">
+                            {n}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ) : null}
               </div>
               <div className="flex items-center gap-2 text-hippo-600 text-sm font-medium">
                 <Brain size={16} />

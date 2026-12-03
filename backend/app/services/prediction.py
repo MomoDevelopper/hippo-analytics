@@ -184,9 +184,23 @@ def predire_course(course_id: int, db: Session, n_runs: Optional[int] = None) ->
         f"{n_simulations:,} simulations"
     )
 
-    # Calcul des notes et évaluations
+    # Calcul des notes statistiques et évaluations
     evaluations_par_partant = {}
     notes_brutes = {}
+
+    # Optionnel : prédictions XGBoost si le modèle entraîné existe
+    xgb_places: dict[int, float] = {}
+    try:
+        from app.services.modele_ia import predire_avec_xgboost
+        xgb_places = predire_avec_xgboost([p.id for p in partants], db)
+    except Exception as e:
+        logger.debug(f"XGBoost ignoré : {e}")
+
+    methode_utilisee = (
+        "XGBoost + statistique + Monte Carlo (Plackett-Luce)"
+        if xgb_places
+        else "statistique + Monte Carlo (Plackett-Luce)"
+    )
 
     for partant in partants:
         notes = calculer_note_cheval(
@@ -194,15 +208,22 @@ def predire_course(course_id: int, db: Session, n_runs: Optional[int] = None) ->
             distance_course=course.distance,
             db=db,
         )
+        note_globale = notes["note_globale"]
+        if partant.id in xgb_places:
+            # Convertir la place prédite XGBoost (1..12) en score 0..100 et combiner 45/55
+            score_xgb = max(10.0, min(98.0, 105.0 - xgb_places[partant.id] * 8.0))
+            note_globale = round(note_globale * 0.55 + score_xgb * 0.45, 2)
+            notes["note_globale"] = note_globale
+
         evaluations_par_partant[partant.id] = {
             "partant_id": partant.id,
             "cheval_id": partant.cheval_id,
             "numero": partant.numero_partant,
             "nom_cheval": partant.cheval.nom if partant.cheval else f"Cheval #{partant.cheval_id}",
             **notes,
-            "categorie": detecter_categorie(notes["note_globale"], partant.cote_depart),
+            "categorie": detecter_categorie(note_globale, partant.cote_depart),
         }
-        notes_brutes[partant.cheval_id] = notes["note_globale"]
+        notes_brutes[partant.cheval_id] = note_globale
 
         # Sauvegarder / mettre à jour l'évaluation en base
         evaluation = (
@@ -279,5 +300,5 @@ def predire_course(course_id: int, db: Session, n_runs: Optional[int] = None) ->
         "top5_predit": top5_cheval_ids,
         "classement": classement,
         "top_hypotheses": top_hypotheses[:50],
-        "methode": "statistique + Monte Carlo (Plackett-Luce)",
+        "methode": methode_utilisee,
     }

@@ -137,13 +137,15 @@ def _telecharger_pdf(url: str, repertoire: Path, prefixe: str = "doc") -> Option
     return None
 
 
-def _collecter_liens_pagines(base_url: str, path: str, nb_pages: int = 2) -> tuple[list[str], Optional[str]]:
-    """Collecte les liens PDF sur les premières pages d'une rubrique LONAB."""
+def _collecter_liens_pagines(
+    base_url: str, path: str, start_page: int = 0, nb_pages: int = 2
+) -> tuple[list[str], Optional[str]]:
+    """Collecte les liens PDF sur une plage de pages d'une rubrique LONAB."""
     liens_totaux: list[str] = []
     vus: set[str] = set()
     erreur_reseau: Optional[str] = None
 
-    for page_idx in range(nb_pages):
+    for page_idx in range(start_page, start_page + nb_pages):
         suffix = f"?page={page_idx}" if page_idx > 0 else ""
         url_page = f"{base_url.rstrip('/')}/{path.lstrip('/')}{suffix}"
         try:
@@ -163,39 +165,41 @@ def _collecter_liens_pagines(base_url: str, path: str, nb_pages: int = 2) -> tup
             erreur_reseau = "Délai de connexion dépassé"
             break
         except requests.exceptions.HTTPError as e:
-            if page_idx == 0:
+            if page_idx == start_page:
                 erreur_reseau = f"HTTP {e.response.status_code}"
             break
         except Exception as e:
-            if page_idx == 0:
+            if page_idx == start_page:
                 erreur_reseau = str(e)
             break
 
     return liens_totaux, erreur_reseau
 
 
-def _generer_predictions_manquantes(db) -> int:
+def _generer_predictions_manquantes(db, rafraichir_programmees: bool = False) -> int:
     """
-    Génère automatiquement les prédictions pour toutes les courses programmées
-    (ou récentes avec partants) qui n'ont pas encore de pronostic en base.
+    Génère automatiquement les prédictions pour toutes les courses sans pronostic.
+    Si rafraichir_programmees=True (après entraînement XGBoost), recalcule les courses programmées non verrouillées.
     """
     from app.models.course import Course
     from app.models.partant import Partant
     from app.models.pronostic import Pronostic
     from app.services.prediction import predire_course
 
-    courses = db.query(Course).order_by(Course.date_course.desc()).limit(30).all()
+    courses = db.query(Course).order_by(Course.date_course.desc()).limit(100).all()
     nb_generees = 0
     n_runs = int(_env_or_setting("SIMULATION_RUNS", str(settings.SIMULATION_RUNS)))
 
     for course in courses:
-        deja_predite = (
-            db.query(Pronostic.id)
+        prono_existant = (
+            db.query(Pronostic)
             .filter(Pronostic.course_id == course.id)
+            .order_by(Pronostic.date_generation.desc())
             .first()
         )
-        if deja_predite:
-            continue
+        if prono_existant:
+            if not (rafraichir_programmees and course.statut == "programmée" and not prono_existant.verrouille):
+                continue
 
         nb_partants = (
             db.query(Partant.id)
@@ -230,14 +234,92 @@ def _generer_predictions_manquantes(db) -> int:
     return nb_generees
 
 
+def _traiter_lot_pages(
+    db,
+    base_url: str,
+    pmu_path: str,
+    res_path: str,
+    rep_prog: Path,
+    rep_res: Path,
+    start_page: int,
+    nb_pages: int,
+) -> tuple[int, int, int, Optional[str], str]:
+    """Télécharge, parse et enregistre programmes et résultats d'une tranche de pages LONAB."""
+    from app.services.importation import importer_pdf_complet, enregistrer_resultat_lonab
+    from app.services.extraction import extraire_texte_pdf
+    from app.services.parser_lonab import (
+        extraire_arrivee_banniere_texte,
+        parser_resultat_lonab_pdf,
+    )
+
+    fichiers_rec = 0
+    progs_imp = 0
+    res_imp = 0
+    erreur: Optional[str] = None
+    statut = "succès"
+
+    liens_prog, err_prog = _collecter_liens_pagines(base_url, pmu_path, start_page=start_page, nb_pages=nb_pages)
+    if err_prog and not liens_prog:
+        erreur = err_prog
+        statut = "source_indisponible" if "joindre" in err_prog else "erreur_http"
+
+    bannieres_arrivees: list[dict] = []
+    for url_pdf in liens_prog:
+        nom_candidat = re.sub(r"[^\w\-.]", "_", unquote(url_pdf.split("/")[-1].split("?")[0]))
+        deja_present = (rep_prog / nom_candidat).exists()
+        chemin = _telecharger_pdf(url_pdf, rep_prog, prefixe="programme")
+        if not chemin:
+            continue
+        if not deja_present:
+            fichiers_rec += 1
+        try:
+            res_imp_doc = importer_pdf_complet(str(chemin), db)
+            imp_base = res_imp_doc.get("import_base") or {}
+            progs_imp += imp_base.get("courses_creees", 0)
+
+            texte_p1 = extraire_texte_pdf(str(chemin))
+            if texte_p1:
+                ban = extraire_arrivee_banniere_texte(texte_p1, nom_fichier=chemin.name)
+                if ban:
+                    bannieres_arrivees.append(ban)
+        except Exception as e:
+            db.rollback()
+            logger.warning(f"Import programme {chemin.name} ignoré : {e}")
+
+    liens_res, _ = _collecter_liens_pagines(base_url, res_path, start_page=start_page, nb_pages=nb_pages)
+    for url_pdf in liens_res:
+        nom_candidat = re.sub(r"[^\w\-.]", "_", unquote(url_pdf.split("/")[-1].split("?")[0]))
+        deja_present = (rep_res / nom_candidat).exists()
+        chemin = _telecharger_pdf(url_pdf, rep_res, prefixe="resultat")
+        if not chemin:
+            continue
+        if not deja_present:
+            fichiers_rec += 1
+        try:
+            res_data = parser_resultat_lonab_pdf(str(chemin))
+            if res_data:
+                res_imp += enregistrer_resultat_lonab(res_data, db, source="lonab_pdf")
+        except Exception as e:
+            db.rollback()
+            logger.warning(f"Parsing résultat {chemin.name} ignoré : {e}")
+
+    for ban in bannieres_arrivees:
+        try:
+            res_imp += enregistrer_resultat_lonab(ban, db, source="lonab_banniere")
+        except Exception as e:
+            db.rollback()
+            logger.warning(f"Arrivée bannière ignorée : {e}")
+
+    return fichiers_rec, progs_imp, res_imp, erreur, statut
+
+
 def sync_programmes() -> dict:
     """
     Synchronisation complète et autonome avec LONAB / PMU Burkina Faso :
-      1. Récupère les programmes PDF (/programme-pmub)
-      2. Parse et sauvegarde courses + partants en base
-      3. Récupère les résultats officiels PDF (/resultats-gains-pmub + bannières)
-      4. Enregistre les arrivées, verrouille les pronostics et crée l'historique performances
-      5. Génère automatiquement les prédictions pour toutes les courses sans pronostic
+      1. Récupère et importe les 2 premières pages (programmes + arrivées du jour)
+      2. Génère immédiatement les prédictions manquantes
+      3. Si l'historique en base < 45 courses terminées ou modèle absent,
+         collecte les pages historiques supplémentaires sur lonab.bf et entraîne XGBoost
     """
     global _sync_history
 
@@ -271,84 +353,53 @@ def sync_programmes() -> dict:
     statut = "succès"
 
     from app.database import _get_session_local
-    from app.services.importation import importer_pdf_complet, enregistrer_resultat_lonab
-    from app.services.extraction import extraire_texte_pdf
-    from app.services.parser_lonab import (
-        extraire_arrivee_banniere_texte,
-        parser_resultat_lonab_pdf,
-    )
+    from app.models.arrivee import Arrivee
+    from app.services.modele_ia import MODEL_PATH, entrainer_modele
 
     SessionLocal = _get_session_local()
     db = SessionLocal()
 
     try:
-        # ── 1. Collecte des programmes PMU'B ──────────────────
-        liens_prog, err_prog = _collecter_liens_pagines(base_url, pmu_path, nb_pages=2)
-        if err_prog and not liens_prog:
-            logger.warning(f"Alerte collecte programmes : {err_prog}")
-            erreur = err_prog
-            statut = "source_indisponible" if "joindre" in err_prog else "erreur_http"
+        # ── 1. Collecte rapide des pages récentes (0..1) ──────
+        f1, p1, r1, err1, st1 = _traiter_lot_pages(
+            db, base_url, pmu_path, res_path, rep_prog, rep_res, start_page=0, nb_pages=2
+        )
+        fichiers_recuperes += f1
+        programmes_importes += p1
+        resultats_importes += r1
+        if err1:
+            erreur = err1
+            statut = st1
 
-        chemins_prog: list[Path] = []
-        for url_pdf in liens_prog[:15]:
-            deja_present = any(
-                (rep_prog / re.sub(r"[^\w\-.]", "_", unquote(url_pdf.split("/")[-1].split("?")[0]))).exists()
-                for _ in [0]
+        # Prédictions immédiates sur les courses récentes/à venir
+        predictions_generees += _generer_predictions_manquantes(db)
+
+        # ── 2. Backfill historique LONAB + Entraînement XGBoost ──
+        nb_arrivees_db = db.query(Arrivee).count()
+        if not erreur and (nb_arrivees_db < 45 or not MODEL_PATH.exists()):
+            logger.info(
+                f"Historique actuel ({nb_arrivees_db} arrivées) — "
+                "collecte de l'historique LONAB (pages 2..7) pour entraîner XGBoost..."
             )
-            chemin = _telecharger_pdf(url_pdf, rep_prog, prefixe="programme")
-            if chemin:
-                chemins_prog.append(chemin)
-                if not deja_present:
-                    fichiers_recuperes += 1
+            f2, p2, r2, _, _ = _traiter_lot_pages(
+                db, base_url, pmu_path, res_path, rep_prog, rep_res, start_page=2, nb_pages=6
+            )
+            fichiers_recuperes += f2
+            programmes_importes += p2
+            resultats_importes += r2
 
-        # Importer les programmes PDF en base + extraire éventuelles bannières d'arrivée
-        bannieres_arrivees: list[dict] = []
-        for chemin in sorted(rep_prog.glob("*.pdf"), key=lambda p: p.stat().st_mtime, reverse=True)[:15]:
-            try:
-                res_imp = importer_pdf_complet(str(chemin), db)
-                imp_base = res_imp.get("import_base") or {}
-                programmes_importes += imp_base.get("courses_creees", 0)
+            predictions_generees += _generer_predictions_manquantes(db)
 
-                texte_p1 = extraire_texte_pdf(str(chemin))
-                if texte_p1:
-                    ban = extraire_arrivee_banniere_texte(texte_p1, nom_fichier=chemin.name)
-                    if ban:
-                        bannieres_arrivees.append(ban)
-            except Exception as e:
-                db.rollback()
-                logger.warning(f"Import programme {chemin.name} ignoré : {e}")
-
-        # ── 2. Collecte des résultats officiels PMU'B ─────────
-        liens_res, err_res = _collecter_liens_pagines(base_url, res_path, nb_pages=2)
-        if err_res and not liens_res:
-            logger.warning(f"Alerte collecte résultats : {err_res}")
-
-        for url_pdf in liens_res[:15]:
-            nom_candidat = re.sub(r"[^\w\-.]", "_", unquote(url_pdf.split("/")[-1].split("?")[0]))
-            deja_present = (rep_res / nom_candidat).exists()
-            chemin = _telecharger_pdf(url_pdf, rep_res, prefixe="resultat")
-            if chemin and not deja_present:
-                fichiers_recuperes += 1
-
-        # Enregistrer les arrivées (PDF résultats + bannières)
-        for chemin in sorted(rep_res.glob("*.pdf"), key=lambda p: p.stat().st_mtime, reverse=True)[:15]:
-            try:
-                res_data = parser_resultat_lonab_pdf(str(chemin))
-                if res_data:
-                    resultats_importes += enregistrer_resultat_lonab(res_data, db, source="lonab_pdf")
-            except Exception as e:
-                db.rollback()
-                logger.warning(f"Parsing résultat {chemin.name} ignoré : {e}")
-
-        for ban in bannieres_arrivees:
-            try:
-                resultats_importes += enregistrer_resultat_lonab(ban, db, source="lonab_banniere")
-            except Exception as e:
-                db.rollback()
-                logger.warning(f"Arrivée bannière ignorée : {e}")
-
-        # ── 3. Génération automatique des prédictions ─────────
-        predictions_generees = _generer_predictions_manquantes(db)
+            nb_arrivees_apres = db.query(Arrivee).count()
+            if nb_arrivees_apres >= 15:
+                try:
+                    res_ia = entrainer_modele(db, nb_jours_historique=365)
+                    logger.info(f"Entraînement XGBoost auto : {res_ia}")
+                    if res_ia.get("succes"):
+                        # Mettre à jour les courses à venir avec le modèle XGBoost fraîchement entraîné
+                        predictions_generees += _generer_predictions_manquantes(db, rafraichir_programmees=True)
+                except Exception as e:
+                    logger.warning(f"Entraînement XGBoost auto ignoré : {e}")
 
         if not erreur:
             statut = "succès"

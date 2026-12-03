@@ -15,6 +15,7 @@ export interface Course {
   partants?: Partant[];
   nombre_partants?: number;
   a_prediction?: boolean;
+  top5_predit_numeros?: number[] | null;
   arrivee_numeros?: number[] | null;
 }
 

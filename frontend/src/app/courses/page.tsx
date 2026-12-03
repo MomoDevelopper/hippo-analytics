@@ -137,7 +137,11 @@ export default function CoursesPage() {
                     )}
                   </td>
                   <td>
-                    {course.a_prediction ? (
+                    {course.top5_predit_numeros && course.top5_predit_numeros.length > 0 ? (
+                      <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full font-bold">
+                        {course.top5_predit_numeros.join("-")}
+                      </span>
+                    ) : course.a_prediction ? (
                       <span className="text-xs text-green-700 bg-green-50 px-2 py-0.5 rounded-full font-medium">
                         Prête
                       </span>
