@@ -53,6 +53,8 @@ def lancer_prediction(
             "message": "Prédiction générée avec succès",
             "course_id": course_id,
             "pronostic_id": pronostic.id,
+            "type_pari": resultat["type_pari"],
+            "nb_places_pari": resultat["nb_places_pari"],
             "simulations": n_simulations,
             "top5_predit": resultat["top5_predit"],
             "classement": resultat["classement"],
@@ -114,9 +116,19 @@ def obtenir_prediction(course_id: int, db: Session = Depends(get_db)):
     for rang, item in enumerate(classement, start=1):
         item["rang_predit"] = rang
 
+    course = db.query(Course).filter(Course.id == course_id).first()
+    from app.services.parser_lonab import detecter_type_pari_et_nb
+    type_pari, nb_places_pari = detecter_type_pari_et_nb(
+        course.type_pari if course else None,
+        course.conditions if course else None,
+        len(pronostic.top5_predit or []) or None,
+    )
+
     return {
         "course_id": course_id,
         "pronostic_id": pronostic.id,
+        "type_pari": type_pari,
+        "nb_places_pari": nb_places_pari,
         "date_generation": pronostic.date_generation.isoformat(),
         "top5_predit": pronostic.top5_predit,
         "probabilites": pronostic.probabilites,

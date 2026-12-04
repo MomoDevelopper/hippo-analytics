@@ -37,6 +37,7 @@ class Course(Base):
     hippodrome: Mapped[str] = mapped_column(String(150), nullable=False)
     distance: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)  # en mètres
     type_piste: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    type_pari: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)  # TIERCE | QUARTE | 4+1 | QUINTE
     conditions: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
     nombre_partants: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     allocation: Mapped[Optional[float]] = mapped_column(Float, nullable=True)  # dotation €/FCFA

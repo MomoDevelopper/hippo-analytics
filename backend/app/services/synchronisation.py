@@ -185,12 +185,14 @@ def _generer_predictions_manquantes(db, rafraichir_programmees: bool = False) ->
     from app.models.partant import Partant
     from app.models.pronostic import Pronostic
     from app.services.prediction import predire_course
+    from app.services.parser_lonab import detecter_type_pari_et_nb
 
     courses = db.query(Course).order_by(Course.date_course.desc()).limit(100).all()
     nb_generees = 0
     n_runs = int(_env_or_setting("SIMULATION_RUNS", str(settings.SIMULATION_RUNS)))
 
     for course in courses:
+        _, nb_places_cible = detecter_type_pari_et_nb(course.type_pari, course.conditions)
         prono_existant = (
             db.query(Pronostic)
             .filter(Pronostic.course_id == course.id)
@@ -198,7 +200,10 @@ def _generer_predictions_manquantes(db, rafraichir_programmees: bool = False) ->
             .first()
         )
         if prono_existant:
-            if not (rafraichir_programmees and course.statut == "programmée" and not prono_existant.verrouille):
+            taille_actuelle = len(prono_existant.top5_predit or [])
+            mauvaise_taille = taille_actuelle != nb_places_cible
+            recalcul_xgb = rafraichir_programmees and course.statut == "programmée" and not prono_existant.verrouille
+            if not (mauvaise_taille or recalcul_xgb):
                 continue
 
         nb_partants = (

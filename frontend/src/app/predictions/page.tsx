@@ -8,7 +8,7 @@ import toast from "react-hot-toast";
 import { Brain, ArrowRight, RefreshCw, CheckCircle2 } from "lucide-react";
 import { coursesApi, syncApi } from "@/lib/api";
 import { BadgeStatut, MessageVide, Skeleton } from "@/components/ui";
-import { formatDate } from "@/lib/utils";
+import { formatDate, libelleTypePari } from "@/lib/utils";
 import type { Course } from "@/types";
 
 export default function PredictionsPage() {
@@ -57,12 +57,12 @@ export default function PredictionsPage() {
       </div>
 
       <div className="p-4 bg-hippo-50 rounded-xl border border-hippo-100 text-sm text-hippo-700">
-        <p className="font-medium mb-1">🎯 Pipeline 100% automatique (aucun import requis)</p>
+        <p className="font-medium mb-1">🎯 Pipeline 100% automatique adapté à chaque programme (Tiercé / Quarté / 4+1 / Quinté)</p>
         <ol className="list-decimal list-inside space-y-1 text-hippo-600">
           <li>Collecte automatique des journaux hippiques et résultats officiels sur <strong>lonab.bf</strong></li>
-          <li>Scoring des partants : performances historiques, musique, cote, jockey, entraîneur</li>
-          <li>100 000 arrivées simulées automatiquement (Monte Carlo — modèle Plackett-Luce)</li>
-          <li>Classement des meilleures hypothèses disponibles directement sur chaque course</li>
+          <li>Détection automatique du type de pari du jour : <strong>Tiercé (3)</strong>, <strong>Quarté (4)</strong> ou <strong>4+1 / Quinté (5)</strong></li>
+          <li>Scoring XGBoost + statistiques + 100 000 arrivées simulées (Monte Carlo — Plackett-Luce)</li>
+          <li>Sélection exacte du nombre de chevaux correspondant au programme du jour</li>
         </ol>
       </div>
 
@@ -101,6 +101,9 @@ export default function PredictionsPage() {
                     {course.hippodrome}
                   </p>
                   <BadgeStatut statut={course.statut} />
+                  <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-semibold">
+                    {libelleTypePari(course.type_pari, course.nb_places_pari)}
+                  </span>
                   {course.a_prediction && (
                     <span className="inline-flex items-center gap-1 text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded-full font-medium">
                       <CheckCircle2 size={12} /> Prédiction prête
@@ -116,7 +119,9 @@ export default function PredictionsPage() {
                   <div className="flex flex-wrap items-center gap-3 mt-2 text-xs">
                     {course.top5_predit_numeros && course.top5_predit_numeros.length > 0 && (
                       <div className="flex items-center gap-1">
-                        <span className="font-medium text-green-700">Top 5 IA :</span>
+                        <span className="font-medium text-green-700">
+                          Top {course.top5_predit_numeros.length} IA :
+                        </span>
                         {course.top5_predit_numeros.map((n, idx) => (
                           <span key={`p-${n}-${idx}`} className="px-1.5 py-0.5 rounded bg-green-100 text-green-800 font-bold">
                             {n}

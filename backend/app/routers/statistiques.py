@@ -42,13 +42,16 @@ def statistiques_globales(db: Session = Depends(get_db)):
             if a.classement_officiel and p.top5_predit and a.classement_officiel[0] == p.top5_predit[0]
         )
         moy_communs = sum(
-            len(set((a.classement_officiel or [])[:5]) & set((p.top5_predit or [])[:5]))
+            len(
+                set((a.classement_officiel or [])[:len(a.classement_officiel or [])])
+                & set((p.top5_predit or [])[:len(a.classement_officiel or [])])
+            )
             for p, a in pronos_eval
         ) / len(pronos_eval)
         taux_g = round(nb_gagnant / len(pronos_eval) * 100, 1)
         from app.services.modele_ia import MODEL_PATH
         tag_xgb = " · XGBoost actif ✓" if MODEL_PATH.exists() else ""
-        precision_txt = f"Gagnant: {taux_g}% · Moy: {moy_communs:.1f}/5 chevaux{tag_xgb}"
+        precision_txt = f"Gagnant: {taux_g}% · Moy: {moy_communs:.1f} ch. trouvés{tag_xgb}"
 
     return {
         "base_de_donnees": {
@@ -90,8 +93,9 @@ def performance_modele(
         if not arrivee or not arrivee.classement_officiel:
             continue
 
-        top5_reel = arrivee.classement_officiel[:5]
-        top5_predit = p.top5_predit or []
+        k = min(5, len(arrivee.classement_officiel))
+        top5_reel = arrivee.classement_officiel[:k]
+        top5_predit = (p.top5_predit or [])[:k]
 
         gagnant_ok = len(top5_reel) > 0 and len(top5_predit) > 0 and top5_reel[0] == top5_predit[0]
         top5_identiques = set(top5_reel) == set(top5_predit)

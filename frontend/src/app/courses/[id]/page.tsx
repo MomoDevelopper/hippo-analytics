@@ -12,7 +12,7 @@ import {
   BadgeStatut, BadgeCategorie, NoteBar, MessageVide,
   Skeleton, Spinner, ErreurMessage,
 } from "@/components/ui";
-import { formatCote, formatPct, couleurNote } from "@/lib/utils";
+import { formatCote, formatPct, couleurNote, libelleTypePari } from "@/lib/utils";
 import type { Course, Evaluation, Hypothese } from "@/types";
 
 export default function DetailCoursePage() {
@@ -69,6 +69,9 @@ export default function DetailCoursePage() {
             <div className="flex items-center gap-3 mb-1">
               <span className="text-2xl font-bold text-hippo-700">
                 {course.reunion} — Course n°{course.numero}
+              </span>
+              <span className="text-xs bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full font-semibold">
+                {libelleTypePari(course.type_pari, course.nb_places_pari)}
               </span>
               <BadgeStatut statut={course.statut} />
             </div>
@@ -211,7 +214,9 @@ export default function DetailCoursePage() {
               <div className="card">
                 <div className="flex items-center gap-2 mb-4">
                   <Trophy size={18} className="text-gold-500" />
-                  <h2 className="font-semibold text-gray-800">Top 5 prédit</h2>
+                  <h2 className="font-semibold text-gray-800">
+                    Top {(prediction.top5_predit ?? []).length} prédit — {libelleTypePari(course.type_pari, course.nb_places_pari)}
+                  </h2>
                   <span className="text-xs text-gray-400 ml-auto">{prediction.methode}</span>
                 </div>
                 <div className="flex gap-2 flex-wrap">
@@ -316,7 +321,7 @@ export default function DetailCoursePage() {
             <>
               <div className="px-5 py-3 border-b border-gray-100">
                 <p className="text-sm text-gray-500">
-                  Top {hypotheses.length} hypothèses de classement des 5 premiers
+                  Top {hypotheses.length} hypothèses de classement des {hypotheses[0]?.ordre.length ?? course.nb_places_pari ?? 5} premiers
                   · sur {(100000).toLocaleString("fr-FR")} simulations Monte Carlo
                 </p>
               </div>

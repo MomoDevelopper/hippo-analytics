@@ -9,7 +9,7 @@ import toast from "react-hot-toast";
 import { CalendarDays, Filter, RefreshCw } from "lucide-react";
 import { coursesApi, syncApi } from "@/lib/api";
 import { BadgeStatut, MessageVide, Skeleton } from "@/components/ui";
-import { formatDate } from "@/lib/utils";
+import { formatDate, libelleTypePari } from "@/lib/utils";
 import type { Course } from "@/types";
 
 export default function CoursesPage() {
@@ -110,6 +110,7 @@ export default function CoursesPage() {
                 <th>Hippodrome</th>
                 <th>Réunion</th>
                 <th>Distance</th>
+                <th>Pari</th>
                 <th>Partants</th>
                 <th>Statut</th>
                 <th>Arrivée</th>
@@ -125,6 +126,11 @@ export default function CoursesPage() {
                   <td className="font-medium">{course.hippodrome}</td>
                   <td>{course.reunion}</td>
                   <td>{course.distance ? `${course.distance} m` : "—"}</td>
+                  <td>
+                    <span className="text-xs bg-blue-50 text-blue-700 px-2 py-0.5 rounded-full font-medium">
+                      {libelleTypePari(course.type_pari, course.nb_places_pari)}
+                    </span>
+                  </td>
                   <td>{course.nombre_partants ?? "—"}</td>
                   <td><BadgeStatut statut={course.statut} /></td>
                   <td>

@@ -153,6 +153,7 @@ def sauvegarder_programme(programme: ProgrammePMU, db: Session) -> dict:
                     hippodrome=hippodrome,
                     distance=course_data.distance,
                     type_piste=course_data.type_piste or "sable",
+                    type_pari=course_data.type_pari,
                     conditions=course_data.conditions,
                     allocation=course_data.allocation,
                     nombre_partants=len(course_data.partants),
@@ -162,6 +163,11 @@ def sauvegarder_programme(programme: ProgrammePMU, db: Session) -> dict:
                 db.flush()
                 courses_creees += 1
                 logger.info(f"Course créée : {date_course} R{reunion} C{course_data.numero}")
+            else:
+                if course_data.type_pari and not course.type_pari:
+                    course.type_pari = course_data.type_pari
+                if course_data.conditions and not course.conditions:
+                    course.conditions = course_data.conditions
 
             # Créer les partants
             for partant_data in course_data.partants:
@@ -360,6 +366,10 @@ def enregistrer_resultat_lonab(donnees_resultat: dict, db: Session, source: str 
         )
         db.add(arrivee)
         course.statut = "terminée"
+        if not course.type_pari:
+            from app.services.parser_lonab import detecter_type_pari_et_nb
+            tp, _ = detecter_type_pari_et_nb(None, course.conditions, len(numeros_arrives))
+            course.type_pari = tp
 
         # Verrouiller les pronostics générés avant la course
         for prono in db.query(Pronostic).filter(Pronostic.course_id == course.id).all():

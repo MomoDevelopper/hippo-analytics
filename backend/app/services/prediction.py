@@ -141,7 +141,12 @@ def simulation_monte_carlo(
 # 3. Fonction principale de prédiction
 # ──────────────────────────────────────────────────────────
 
-def predire_course(course_id: int, db: Session, n_runs: Optional[int] = None) -> dict:
+def predire_course(
+    course_id: int,
+    db: Session,
+    n_runs: Optional[int] = None,
+    top_n: Optional[int] = None,
+) -> dict:
     """
     Lance une prédiction complète pour une course donnée.
 
@@ -179,9 +184,13 @@ def predire_course(course_id: int, db: Session, n_runs: Optional[int] = None) ->
     if not partants:
         raise ValueError(f"Aucun partant trouvé pour la course {course_id}")
 
+    from app.services.parser_lonab import detecter_type_pari_et_nb
+    type_pari, nb_places_auto = detecter_type_pari_et_nb(course.type_pari, course.conditions)
+    nb_places = top_n or nb_places_auto
+
     logger.info(
-        f"Prédiction course {course_id} : {len(partants)} partants, "
-        f"{n_simulations:,} simulations"
+        f"Prédiction course {course_id} ({type_pari} — Top {nb_places}) : "
+        f"{len(partants)} partants, {n_simulations:,} simulations"
     )
 
     # Calcul des notes statistiques et évaluations
@@ -270,13 +279,14 @@ def predire_course(course_id: int, db: Session, n_runs: Optional[int] = None) ->
 
     db.commit()
 
-    # Simulation Monte Carlo
+    # Simulation Monte Carlo adaptée au type de pari (Tiercé=3, Quarté=4, 4+1/Quinté=5)
     top_hypotheses = simulation_monte_carlo(
         probabilites=probabilites,
         n_runs=n_simulations,
+        top_n=nb_places,
     )
 
-    # Top 5 prédit = ordre de la meilleure hypothèse
+    # Sélection prédite = ordre de la meilleure hypothèse (3, 4 ou 5 chevaux selon le programme)
     top5_cheval_ids = top_hypotheses[0]["ordre"] if top_hypotheses else []
 
     # Construire le classement trié par probabilité de victoire décroissante
@@ -289,12 +299,13 @@ def predire_course(course_id: int, db: Session, n_runs: Optional[int] = None) ->
         ev["rang_predit"] = rang
 
     logger.info(
-        f"Prédiction terminée — Top 5 prédit : "
-        f"{[evaluations_par_partant.get(pid, {}).get('nom_cheval', str(pid)) for pid in top5_cheval_ids]}"
+        f"Prédiction terminée ({type_pari}) — Top {nb_places} prédit : {top5_cheval_ids}"
     )
 
     return {
         "course_id": course_id,
+        "type_pari": type_pari,
+        "nb_places_pari": nb_places,
         "nombre_partants": len(partants),
         "nombre_simulations": n_simulations,
         "top5_predit": top5_cheval_ids,

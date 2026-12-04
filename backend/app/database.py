@@ -105,9 +105,22 @@ def reset_engine():
 
 
 def create_tables():
-    """Crée toutes les tables en base de données si elles n'existent pas."""
+    """Crée toutes les tables en base de données si elles n'existent pas et applique les migrations légères."""
     # Réinitialiser l'engine pour prendre en compte les nouvelles variables d'env
     reset_engine()
     # Importer tous les modèles pour qu'ils soient enregistrés dans Base
     from app.models import __all_models__  # noqa: F401
-    Base.metadata.create_all(bind=_get_engine())
+    eng = _get_engine()
+    Base.metadata.create_all(bind=eng)
+
+    # Migration légère et idempotente : ajout de la colonne courses.type_pari si absente
+    try:
+        from sqlalchemy import inspect, text
+        insp = inspect(eng)
+        if insp.has_table("courses"):
+            cols = {col["name"] for col in insp.get_columns("courses")}
+            if "type_pari" not in cols:
+                with eng.begin() as conn:
+                    conn.execute(text("ALTER TABLE courses ADD COLUMN type_pari VARCHAR(20)"))
+    except Exception:
+        pass

@@ -9,7 +9,7 @@ import toast from "react-hot-toast";
 import { CalendarDays, RefreshCw, Trophy, Brain, ArrowRight } from "lucide-react";
 import { coursesApi, syncApi } from "@/lib/api";
 import { BadgeStatut, MessageVide, Skeleton } from "@/components/ui";
-import { formatDate, formatCote } from "@/lib/utils";
+import { formatDate, formatCote, libelleTypePari } from "@/lib/utils";
 import type { Course } from "@/types";
 
 export default function ProgrammesPage() {
@@ -117,9 +117,12 @@ export default function ProgrammesPage() {
             <div className="space-y-4">
               <div className="card flex flex-wrap items-center justify-between gap-4">
                 <div>
-                  <div className="flex items-center gap-2 mb-1">
+                  <div className="flex items-center gap-2 mb-1 flex-wrap">
                     <span className="text-lg font-bold text-hippo-700">
                       {formatDate(courseDetail.date)} — {courseDetail.reunion} C{courseDetail.numero}
+                    </span>
+                    <span className="text-xs bg-blue-50 text-blue-700 px-2.5 py-0.5 rounded-full font-semibold">
+                      {libelleTypePari(courseDetail.type_pari, courseDetail.nb_places_pari)}
                     </span>
                     <BadgeStatut statut={courseDetail.statut} />
                   </div>
@@ -137,6 +140,34 @@ export default function ProgrammesPage() {
                   <ArrowRight size={15} />
                 </Link>
               </div>
+
+              {/* Prédiction IA adaptée au type de pari */}
+              {courseDetail.top5_predit_numeros && courseDetail.top5_predit_numeros.length > 0 && (
+                <div className="card bg-green-50/50 border-green-200 flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex items-center gap-3">
+                    <Brain size={22} className="text-green-600 shrink-0" />
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-green-700">
+                        Prédiction IA — {libelleTypePari(courseDetail.type_pari, courseDetail.nb_places_pari)}
+                      </p>
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                        {courseDetail.top5_predit_numeros.map((num, idx) => (
+                          <span key={`pr-${num}-${idx}`} className="inline-flex items-center gap-1">
+                            <span className={`px-2.5 py-1 rounded-lg text-sm font-bold ${
+                              idx === 0 ? "bg-green-600 text-white" : "bg-white text-green-800 border border-green-200"
+                            }`}>
+                              N°{num}
+                            </span>
+                            {idx < courseDetail.top5_predit_numeros!.length - 1 && (
+                              <span className="text-green-600 font-bold">-</span>
+                            )}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Arrivée officielle si disponible */}
               {courseDetail.arrivee_numeros && courseDetail.arrivee_numeros.length > 0 && (

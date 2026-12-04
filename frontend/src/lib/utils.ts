@@ -96,3 +96,12 @@ export function couleurStatut(statut: string | null | undefined): string {
     default:            return "bg-gray-100 text-gray-600";
   }
 }
+
+/** Libellé lisible du type de pari LONAB selon le programme. */
+export function libelleTypePari(typePari?: string | null, nbPlaces?: number): string {
+  const tp = (typePari || "").toUpperCase();
+  if (tp === "TIERCE" || nbPlaces === 3) return "Tiercé (3 ch.)";
+  if (tp === "QUARTE" || nbPlaces === 4) return "Quarté (4 ch.)";
+  if (tp === "QUINTE") return "Quinté (5 ch.)";
+  return "4+1 (5 ch.)";
+}

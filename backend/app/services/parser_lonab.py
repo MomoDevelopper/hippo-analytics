@@ -41,7 +41,34 @@ class CoursePMU:
     conditions: Optional[str] = None
     allocation: Optional[float] = None
     type_piste: Optional[str] = "sable"
+    type_pari: Optional[str] = None
     partants: list[PartantPMU] = field(default_factory=list)
+
+
+def detecter_type_pari_et_nb(
+    type_pari: Optional[str] = None,
+    conditions: Optional[str] = None,
+    arrivee_len: Optional[int] = None,
+) -> tuple[str, int]:
+    """
+    Détermine le type de pari officiel LONAB ('TIERCE', 'QUARTE', 'QUINTE', '4+1')
+    et le nombre exact de chevaux à prédire (3, 4 ou 5).
+    """
+    sources = " ".join(filter(None, [type_pari, conditions])).upper()
+    if "TIERCE" in sources or "TIERCÉ" in sources:
+        return "TIERCE", 3
+    if "QUARTE" in sources or "QUARTÉ" in sources:
+        return "QUARTE", 4
+    if "QUINTE" in sources or "QUINTÉ" in sources:
+        return "QUINTE", 5
+    if "4+1" in sources or "RES41" in sources:
+        return "4+1", 5
+
+    if arrivee_len == 3:
+        return "TIERCE", 3
+    if arrivee_len == 4:
+        return "QUARTE", 4
+    return "4+1", 5
 
 
 @dataclass
@@ -355,6 +382,7 @@ def programme_vers_dict(programme: ProgrammePMU) -> dict:
                 "numero": c.numero,
                 "distance": c.distance,
                 "type_piste": c.type_piste,
+                "type_pari": c.type_pari,
                 "allocation": c.allocation,
                 "conditions": c.conditions,
                 "partants": [
@@ -407,6 +435,18 @@ def _extraire_entete_journal_lonab(texte_p1: str, nom_fichier: str = "") -> dict
     distance = None
     allocation = None
     type_piste = "sable"
+    type_pari = None
+
+    # Détecter le type de pari dans les 6 premières lignes ("4+1", "QUARTE", "TIERCE", "QUINTE")
+    entete_haut = " ".join(lignes[:6]).upper()
+    if "TIERCE" in entete_haut or "TIERCÉ" in entete_haut:
+        type_pari = "TIERCE"
+    elif "QUARTE" in entete_haut or "QUARTÉ" in entete_haut:
+        type_pari = "QUARTE"
+    elif "QUINTE" in entete_haut or "QUINTÉ" in entete_haut:
+        type_pari = "QUINTE"
+    elif "4+1" in entete_haut:
+        type_pari = "4+1"
 
     for ligne in lignes[:12]:
         # Ligne Prix / Hippodrome : ex "PARIS-VINCENNES NOCTURNE - PRIX AGLAJA"
@@ -446,6 +486,7 @@ def _extraire_entete_journal_lonab(texte_p1: str, nom_fichier: str = "") -> dict
         "distance": distance,
         "allocation": allocation,
         "type_piste": type_piste,
+        "type_pari": type_pari,
     }
 
 
@@ -660,6 +701,7 @@ def parser_journal_hippique_lonab_pdf(chemin_pdf: str) -> Optional[ProgrammePMU]
             conditions=meta["conditions"],
             allocation=meta["allocation"],
             type_piste=meta["type_piste"],
+            type_pari=meta.get("type_pari"),
             partants=sorted(partants, key=lambda p: p.numero),
         )
         programme = ProgrammePMU(

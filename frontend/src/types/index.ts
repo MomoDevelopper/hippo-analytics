@@ -10,6 +10,8 @@ export interface Course {
   hippodrome: string;
   distance: number | null;
   type_piste: string | null;
+  type_pari?: string | null;
+  nb_places_pari?: number;
   conditions: string | null;
   statut: string;
   partants?: Partant[];

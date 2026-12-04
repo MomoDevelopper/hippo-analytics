@@ -84,6 +84,12 @@ def lister_courses(
         nums = [pmap[cid] for cid in pr.top5_predit if cid in pmap]
         return nums or None
 
+    from app.services.parser_lonab import detecter_type_pari_et_nb
+
+    def _type_pari_course(course: Course, arrivee: Optional[Arrivee]) -> tuple[str, int]:
+        arr_len = len(arrivee.classement_officiel) if arrivee and arrivee.classement_officiel else None
+        return detecter_type_pari_et_nb(course.type_pari, course.conditions, arr_len)
+
     return {
         "courses": [
             {
@@ -94,6 +100,8 @@ def lister_courses(
                 "hippodrome": c.hippodrome,
                 "distance": c.distance,
                 "statut": c.statut,
+                "type_pari": _type_pari_course(c, arrivees_par_course.get(c.id))[0],
+                "nb_places_pari": _type_pari_course(c, arrivees_par_course.get(c.id))[1],
                 "nombre_partants": c.nombre_partants,
                 "partants": c.nombre_partants,
                 "a_prediction": c.id in pronos_par_course,
@@ -123,7 +131,20 @@ def detail_course(course_id: int, db: Session = Depends(get_db)):
         .all()
     )
     arrivee = db.query(Arrivee).filter(Arrivee.course_id == course_id).first()
+    prono = (
+        db.query(Pronostic)
+        .filter(Pronostic.course_id == course_id)
+        .order_by(Pronostic.date_generation.desc())
+        .first()
+    )
     partants_by_cheval = {p.cheval_id: p.numero_partant for p in partants}
+    from app.services.parser_lonab import detecter_type_pari_et_nb
+    arr_len = len(arrivee.classement_officiel) if arrivee and arrivee.classement_officiel else None
+    type_pari, nb_places_pari = detecter_type_pari_et_nb(course.type_pari, course.conditions, arr_len)
+    top5_nums = (
+        [partants_by_cheval[cid] for cid in prono.top5_predit if cid in partants_by_cheval]
+        if prono and prono.top5_predit else None
+    )
 
     return {
         "id": course.id,
@@ -133,8 +154,11 @@ def detail_course(course_id: int, db: Session = Depends(get_db)):
         "hippodrome": course.hippodrome,
         "distance": course.distance,
         "type_piste": course.type_piste,
+        "type_pari": type_pari,
+        "nb_places_pari": nb_places_pari,
         "conditions": course.conditions,
         "statut": course.statut,
+        "top5_predit_numeros": top5_nums,
         "arrivee_numeros": _extraire_numeros_arrivee(arrivee, partants_by_cheval),
         "partants": [
             {

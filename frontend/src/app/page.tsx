@@ -18,7 +18,7 @@ import Link from "next/link";
 import toast from "react-hot-toast";
 import { statistiquesApi, coursesApi, syncApi } from "@/lib/api";
 import { StatCard, SkeletonCard, BadgeStatut, MessageVide } from "@/components/ui";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDate, formatDateTime, libelleTypePari } from "@/lib/utils";
 import type { StatistiquesGlobales, Course, SyncStatus } from "@/types";
 
 export default function DashboardPage() {
@@ -184,7 +184,7 @@ export default function DashboardPage() {
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-green-700 flex items-center gap-1.5">
                   <Brain size={14} />
-                  Prédiction {prochainProgramme.date === todayStr ? "du jour" : `du ${formatDate(prochainProgramme.date)}`}
+                  {libelleTypePari(prochainProgramme.type_pari, prochainProgramme.nb_places_pari)} — {prochainProgramme.date === todayStr ? "Aujourd'hui" : formatDate(prochainProgramme.date)}
                 </span>
                 <span className="text-xs text-hippo-600 font-medium">Analyse complète →</span>
               </div>
