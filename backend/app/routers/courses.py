@@ -35,6 +35,7 @@ def _extraire_numeros_arrivee(arrivee: Optional[Arrivee], partants_by_cheval: Op
     return None
 
 
+@router.get("", include_in_schema=False)
 @router.get("/", summary="Liste des courses")
 def lister_courses(
     date_course: Optional[date] = Query(None),

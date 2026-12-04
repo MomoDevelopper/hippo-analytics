@@ -13,6 +13,7 @@ from app.models.performance import Performance
 router = APIRouter(prefix="/jockeys", tags=["Jockeys"])
 
 
+@router.get("", include_in_schema=False)
 @router.get("/", summary="Classement des jockeys")
 def classement_jockeys(
     periode_jours: int = Query(90, ge=7, le=365, description="Période d'analyse en jours"),

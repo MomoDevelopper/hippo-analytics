@@ -20,6 +20,7 @@ router = APIRouter(prefix="/programmes", tags=["Programmes"])
 settings = get_settings()
 
 
+@router.get("", include_in_schema=False)
 @router.get("/", summary="Liste des programmes disponibles")
 def lister_programmes(
     date_debut: Optional[date] = Query(None, description="Filtrer depuis cette date"),

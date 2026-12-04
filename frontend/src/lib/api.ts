@@ -33,7 +33,7 @@ const api = axios.create({
 // ─── Programmes ───────────────────────────────
 export const programmesApi = {
   lister: (params?: { date_debut?: string; date_fin?: string }) =>
-    api.get("/programmes", { params }),
+    api.get("/programmes/", { params }),
   importerPdf: (fichier: File) => {
     const formData = new FormData();
     formData.append("fichier", fichier);
@@ -53,7 +53,7 @@ export const programmesApi = {
 // ─── Courses ──────────────────────────────────
 export const coursesApi = {
   lister: (params?: { date_course?: string; statut?: string }) =>
-    api.get("/courses", { params }),
+    api.get("/courses/", { params }),
   detail: (id: number) => api.get(`/courses/${id}`),
   partants: (id: number) => api.get(`/courses/${id}/partants`),
 };
@@ -61,21 +61,21 @@ export const coursesApi = {
 // ─── Chevaux ──────────────────────────────────
 export const chevauxApi = {
   lister: (params?: { nom?: string; page?: number }) =>
-    api.get("/chevaux", { params }),
+    api.get("/chevaux/", { params }),
   fiche: (id: number) => api.get(`/chevaux/${id}`),
 };
 
 // ─── Jockeys ──────────────────────────────────
 export const jockeysApi = {
   classement: (periode_jours = 90) =>
-    api.get("/jockeys", { params: { periode_jours } }),
+    api.get("/jockeys/", { params: { periode_jours } }),
   fiche: (id: number) => api.get(`/jockeys/${id}`),
 };
 
 // ─── Entraîneurs ──────────────────────────────
 export const entraineursApi = {
   classement: (periode_jours = 90) =>
-    api.get("/entraineurs", { params: { periode_jours } }),
+    api.get("/entraineurs/", { params: { periode_jours } }),
   fiche: (id: number) => api.get(`/entraineurs/${id}`),
 };
 
@@ -102,13 +102,13 @@ export const resultatsApi = {
     course_id: number;
     classement_officiel: number[];
     source?: string;
-  }) => api.post("/resultats", data),
+  }) => api.post("/resultats/", data),
   obtenir: (courseId: number) => api.get(`/resultats/${courseId}`),
 };
 
 // ─── Statistiques ─────────────────────────────
 export const statistiquesApi = {
-  globales: () => api.get("/statistiques"),
+  globales: () => api.get("/statistiques/"),
   modele: (periode_jours = 30) =>
     api.get("/statistiques/modele", { params: { periode_jours } }),
 };

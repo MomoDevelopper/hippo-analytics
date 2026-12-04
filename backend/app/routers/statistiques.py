@@ -16,6 +16,7 @@ from app.models.arrivee import Arrivee
 router = APIRouter(prefix="/statistiques", tags=["Statistiques"])
 
 
+@router.get("", include_in_schema=False)
 @router.get("/", summary="Statistiques globales du système")
 def statistiques_globales(db: Session = Depends(get_db)):
     """Retourne les statistiques générales de la plateforme."""

@@ -11,6 +11,7 @@ from app.models.performance import Performance
 router = APIRouter(prefix="/chevaux", tags=["Chevaux"])
 
 
+@router.get("", include_in_schema=False)
 @router.get("/", summary="Liste des chevaux")
 def lister_chevaux(
     nom: Optional[str] = Query(None, description="Filtrer par nom"),

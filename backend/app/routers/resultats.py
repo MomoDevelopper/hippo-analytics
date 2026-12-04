@@ -21,6 +21,7 @@ class EnregistrementArrivee(BaseModel):
     saisi_par: Optional[str] = None
 
 
+@router.post("", include_in_schema=False)
 @router.post("/", summary="Enregistrer l'arrivée officielle d'une course")
 def enregistrer_arrivee(data: EnregistrementArrivee, db: Session = Depends(get_db)):
     """
